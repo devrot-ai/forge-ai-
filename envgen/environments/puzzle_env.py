@@ -85,7 +85,9 @@ class PuzzleEnvironment(Environment):
         params = action.parameters
 
         if action_type == "move":
-            reward, info, skills_this_step = self._handle_move(params.get("direction", "stay"))
+            reward, info, skills_this_step = self._handle_move(
+                params.get("direction", "stay")
+            )
         elif action_type == "collect":
             reward, info, skills_this_step = self._handle_collect()
         elif action_type == "check_goal":
@@ -174,7 +176,9 @@ class PuzzleEnvironment(Environment):
     def _generate_grid(self) -> None:
         """Generate the grid with items and obstacles."""
         # Initialize empty grid
-        self.grid = [["." for _ in range(self.grid_size)] for _ in range(self.grid_size)]
+        self.grid = [
+            ["." for _ in range(self.grid_size)] for _ in range(self.grid_size)
+        ]
         self.items = {}
         self.obstacles = set()
 
@@ -193,7 +197,12 @@ class PuzzleEnvironment(Environment):
             y = self._rng.randint(0, self.grid_size - 1)
             x = self._rng.randint(0, self.grid_size - 1)
             pos = (y, x)
-            if pos != (0, 0) and pos != self.goal_pos and pos not in self.items and pos not in self.obstacles:
+            if (
+                pos != (0, 0)
+                and pos != self.goal_pos
+                and pos not in self.items
+                and pos not in self.obstacles
+            ):
                 item_type = item_types[placed % len(item_types)]
                 self.items[pos] = item_type
                 self.grid[y][x] = item_type[0].upper()
@@ -207,7 +216,12 @@ class PuzzleEnvironment(Environment):
             y = self._rng.randint(0, self.grid_size - 1)
             x = self._rng.randint(0, self.grid_size - 1)
             pos = (y, x)
-            if pos != (0, 0) and pos != self.goal_pos and pos not in self.items and pos not in self.obstacles:
+            if (
+                pos != (0, 0)
+                and pos != self.goal_pos
+                and pos not in self.items
+                and pos not in self.obstacles
+            ):
                 self.obstacles.add(pos)
                 self.grid[y][x] = "#"
                 placed_obs += 1
@@ -252,7 +266,9 @@ class PuzzleEnvironment(Environment):
                     skills.append("navigation")
 
                 # Reward for moving toward goal (planning)
-                old_dist = abs(self.agent_pos[0] - self.goal_pos[0]) + abs(self.agent_pos[1] - self.goal_pos[1])
+                old_dist = abs(self.agent_pos[0] - self.goal_pos[0]) + abs(
+                    self.agent_pos[1] - self.goal_pos[1]
+                )
                 # Already updated agent_pos, so compute new distance
                 new_dist = abs(ny - self.goal_pos[0]) + abs(nx - self.goal_pos[1])
                 if new_dist < old_dist:

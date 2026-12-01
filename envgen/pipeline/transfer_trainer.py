@@ -79,7 +79,9 @@ class TransferLearningPipeline(TrainingPipeline):
 
         self.checkpoint_path = checkpoint_path
         self.transfer_config = transfer_config or {}
-        self.transfer_learning_rate: float = self.transfer_config.get("transfer_learning_rate", 1e-4)
+        self.transfer_learning_rate: float = self.transfer_config.get(
+            "transfer_learning_rate", 1e-4
+        )
         self.freeze_layers: int = self.transfer_config.get("freeze_layers", 0)
         self.fine_tune_epochs: int = self.transfer_config.get("fine_tune_epochs", 10)
 
@@ -104,7 +106,7 @@ class TransferLearningPipeline(TrainingPipeline):
             logger.info(f"Loaded pre-trained agent from {path}")
 
             # Adjust learning rate for fine-tuning
-            if hasattr(self.agent, 'learning_rate'):
+            if hasattr(self.agent, "learning_rate"):
                 old_lr = self.agent.learning_rate
                 self.agent.learning_rate = self.transfer_learning_rate
                 logger.info(
@@ -132,7 +134,7 @@ class TransferLearningPipeline(TrainingPipeline):
             import torch
 
             # Handle PyTorch-based agents
-            if hasattr(self.agent, 'policy_net') and self.agent.policy_net is not None:
+            if hasattr(self.agent, "policy_net") and self.agent.policy_net is not None:
                 # Freeze layers in policy network
                 if isinstance(self.agent.policy_net, torch.nn.Sequential):
                     for i, module in enumerate(self.agent.policy_net):
@@ -141,7 +143,7 @@ class TransferLearningPipeline(TrainingPipeline):
                                 param.requires_grad = False
                             logger.info(f"Froze layer {i} in policy network")
 
-            if hasattr(self.agent, 'value_net') and self.agent.value_net is not None:
+            if hasattr(self.agent, "value_net") and self.agent.value_net is not None:
                 # Freeze layers in value network
                 if isinstance(self.agent.value_net, torch.nn.Sequential):
                     for i, module in enumerate(self.agent.value_net):
@@ -151,14 +153,17 @@ class TransferLearningPipeline(TrainingPipeline):
                             logger.info(f"Froze layer {i} in value network")
 
             # Handle LSTM-based agents
-            if hasattr(self.agent, 'lstm') and self.agent.lstm is not None:
+            if hasattr(self.agent, "lstm") and self.agent.lstm is not None:
                 if num_layers > 0:
                     for param in self.agent.lstm.parameters():
                         param.requires_grad = False
                     logger.info("Froze LSTM layer")
 
             # Handle Transformer-based agents
-            if hasattr(self.agent, 'transformer_encoder') and self.agent.transformer_encoder is not None:
+            if (
+                hasattr(self.agent, "transformer_encoder")
+                and self.agent.transformer_encoder is not None
+            ):
                 if num_layers > 0:
                     for param in self.agent.transformer_encoder.parameters():
                         param.requires_grad = False
@@ -198,7 +203,9 @@ class TransferLearningPipeline(TrainingPipeline):
             results.append(cycle_result)
 
             # Log progress
-            avg_reward = cycle_result.avg_reward if hasattr(cycle_result, 'avg_reward') else 0.0
+            avg_reward = (
+                cycle_result.avg_reward if hasattr(cycle_result, "avg_reward") else 0.0
+            )
             logger.info(f"Cycle {cycle + 1} completed, avg_reward: {avg_reward:.2f}")
 
         return results
@@ -323,11 +330,15 @@ class TransferLearningPipeline(TrainingPipeline):
         # Save transfer config
         config_path = os.path.join(path, "transfer_config.json")
         with open(config_path, "w") as f:
-            json.dump({
-                "transfer_learning_rate": self.transfer_learning_rate,
-                "freeze_layers": self.freeze_layers,
-                "fine_tune_epochs": self.fine_tune_epochs,
-                "source_checkpoint": self.checkpoint_path,
-            }, f, indent=2)
+            json.dump(
+                {
+                    "transfer_learning_rate": self.transfer_learning_rate,
+                    "freeze_layers": self.freeze_layers,
+                    "fine_tune_epochs": self.fine_tune_epochs,
+                    "source_checkpoint": self.checkpoint_path,
+                },
+                f,
+                indent=2,
+            )
 
         logger.info(f"Saved fine-tuned agent to {path}")

@@ -29,7 +29,9 @@ class Agent(abc.ABC):
         self.total_steps_trained: int = 0
 
     @abc.abstractmethod
-    def select_action(self, observation: Observation, available_actions: List[Action]) -> Action:
+    def select_action(
+        self, observation: Observation, available_actions: List[Action]
+    ) -> Action:
         """Select an action given the current observation.
 
         Args:

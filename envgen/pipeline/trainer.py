@@ -151,7 +151,9 @@ class TrainingPipeline:
 
         for cycle in range(self.config.max_cycles):
             self.current_cycle = cycle + 1
-            logger.info(f"\n--- Cycle {self.current_cycle}/{self.config.max_cycles} ---")
+            logger.info(
+                f"\n--- Cycle {self.current_cycle}/{self.config.max_cycles} ---"
+            )
 
             # Train
             episodes = self._train_cycle()
@@ -168,7 +170,9 @@ class TrainingPipeline:
 
             # Check early stopping
             if self.early_stopping:
-                mean_reward = sum(ep.total_reward for ep in episodes) / max(1, len(episodes))
+                mean_reward = sum(ep.total_reward for ep in episodes) / max(
+                    1, len(episodes)
+                )
                 should_stop = self.early_stopping.step(mean_reward=mean_reward)
                 if should_stop:
                     logger.info(
@@ -179,7 +183,9 @@ class TrainingPipeline:
 
             # Update curriculum
             curriculum_update = self.curriculum.update(result)
-            logger.info(f"Curriculum: {curriculum_update['action']} - {curriculum_update['reasoning']}")
+            logger.info(
+                f"Curriculum: {curriculum_update['action']} - {curriculum_update['reasoning']}"
+            )
 
             # Adapt environments (after first cycle)
             if cycle > 0:
@@ -191,7 +197,10 @@ class TrainingPipeline:
                 logger.info(f"Adapted to {len(self.current_configs)} environments")
 
             # Save checkpoint
-            if self.config.save_interval > 0 and (cycle + 1) % self.config.save_interval == 0:
+            if (
+                self.config.save_interval > 0
+                and (cycle + 1) % self.config.save_interval == 0
+            ):
                 self._save_checkpoint()
 
         # Final evaluation
@@ -204,8 +213,12 @@ class TrainingPipeline:
         # Write experiment summary
         if self.experiment_logger:
             final_scores = {ss.skill_name: ss.score for ss in final_result.skill_scores}
-            summary = self.experiment_logger.log_summary(final_skill_scores=final_scores)
-            logger.info(f"Experiment summary saved to {self.experiment_logger.get_run_dir()}")
+            summary = self.experiment_logger.log_summary(
+                final_skill_scores=final_scores
+            )
+            logger.info(
+                f"Experiment summary saved to {self.experiment_logger.get_run_dir()}"
+            )
             self.experiment_logger.close()
 
         return self.evaluation_history
@@ -268,7 +281,8 @@ class TrainingPipeline:
                     "cycle": self.current_cycle,
                     "num_episodes": len(all_episodes),
                     "total_steps": sum(e.length for e in all_episodes),
-                    "avg_reward": sum(e.total_reward for e in all_episodes) / len(all_episodes),
+                    "avg_reward": sum(e.total_reward for e in all_episodes)
+                    / len(all_episodes),
                     "training_metrics": metrics,
                 }
             )
@@ -321,9 +335,14 @@ class TrainingPipeline:
 
         weak = result.get_weak_skills()
         if weak:
-            logger.info(f"{p}Weak skills: " f"{', '.join(f'{ss.skill_name}({ss.score:.2f})' for ss in weak)}")
+            logger.info(
+                f"{p}Weak skills: "
+                f"{', '.join(f'{ss.skill_name}({ss.score:.2f})' for ss in weak)}"
+            )
 
-    def _log_to_experiment(self, result: EvaluationResult, episodes: List[Episode]) -> None:
+    def _log_to_experiment(
+        self, result: EvaluationResult, episodes: List[Episode]
+    ) -> None:
         """Log cycle metrics to the experiment logger if available."""
         if not self.experiment_logger:
             return
@@ -331,7 +350,9 @@ class TrainingPipeline:
         rewards = [ep.total_reward for ep in episodes]
         skill_scores = {ss.skill_name: ss.score for ss in result.skill_scores}
         difficulty = (
-            self.curriculum.get_current_stage().difficulty.value if self.curriculum.get_current_stage() else "unknown"
+            self.curriculum.get_current_stage().difficulty.value
+            if self.curriculum.get_current_stage()
+            else "unknown"
         )
 
         self.experiment_logger.log_cycle(
@@ -385,7 +406,9 @@ class TrainingPipeline:
             "cycle_stats": self.cycle_stats,
         }
 
-        path = os.path.join(checkpoint_dir, f"checkpoint_cycle_{self.current_cycle}.json")
+        path = os.path.join(
+            checkpoint_dir, f"checkpoint_cycle_{self.current_cycle}.json"
+        )
         with open(path, "w") as f:
             json.dump(checkpoint, f, indent=2, default=str)
         logger.info(f"Saved checkpoint to {path}")
@@ -419,7 +442,9 @@ class TrainingPipeline:
         if env_configs_data:
             from envgen.environments.base import EnvironmentConfig
 
-            self.current_configs = [EnvironmentConfig.from_dict(cfg) for cfg in env_configs_data]
+            self.current_configs = [
+                EnvironmentConfig.from_dict(cfg) for cfg in env_configs_data
+            ]
 
         logger.info(f"Loaded checkpoint from cycle {self.current_cycle}")
 
@@ -432,7 +457,9 @@ class TrainingPipeline:
         last = self.evaluation_history[-1]
 
         skill_improvement = {}
-        all_skills = {ss.skill_name for ss in first.skill_scores} | {ss.skill_name for ss in last.skill_scores}
+        all_skills = {ss.skill_name for ss in first.skill_scores} | {
+            ss.skill_name for ss in last.skill_scores
+        }
 
         for skill in all_skills:
             first_score = first.get_skill_score(skill) or 0.0
@@ -452,5 +479,7 @@ class TrainingPipeline:
             },
             "skill_improvement": skill_improvement,
             "curriculum_progress": self.curriculum.get_progress_report(),
-            "llm_calls": getattr(self.env_generator.llm_client, "call_count", "unknown"),
+            "llm_calls": getattr(
+                self.env_generator.llm_client, "call_count", "unknown"
+            ),
         }

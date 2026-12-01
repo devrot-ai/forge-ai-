@@ -166,12 +166,18 @@ class NearestNeighborAgent(Agent):
 
         # Explore when memory is small
         min_memory_for_exploitation = max(self.k, 3)
-        if len(self.memory) < min_memory_for_exploitation or random.random() < self.exploration_rate:
+        if (
+            len(self.memory) < min_memory_for_exploitation
+            or random.random() < self.exploration_rate
+        ):
             if self._action_space_size:
                 action_idx = random.randint(0, self._action_space_size - 1)
             else:
                 action_idx = 0
-            return Action(action_type=f"action_{action_idx}", parameters={"action_index": action_idx})
+            return Action(
+                action_type=f"action_{action_idx}",
+                parameters={"action_index": action_idx},
+            )
 
         # Exploit: find nearest neighbors and select best action
         neighbors = self._find_nearest_neighbors(flattened)
@@ -184,9 +190,15 @@ class NearestNeighborAgent(Agent):
             action_rewards.setdefault(action_idx, []).append(reward)
 
         # Select action with highest average reward
-        best_action = max(action_rewards.keys(), key=lambda a: sum(action_rewards[a]) / len(action_rewards[a]))
+        best_action = max(
+            action_rewards.keys(),
+            key=lambda a: sum(action_rewards[a]) / len(action_rewards[a]),
+        )
 
-        return Action(action_type=f"action_{best_action}", parameters={"action_index": best_action})
+        return Action(
+            action_type=f"action_{best_action}",
+            parameters={"action_index": best_action},
+        )
 
     def train(self, episodes: List[Any]) -> Dict[str, Any]:
         """Train by storing experiences from episodes.
@@ -218,12 +230,18 @@ class NearestNeighborAgent(Agent):
                 if isinstance(action, dict):
                     action_idx = action.get("payload", {}).get("action_index", 0)
                 elif hasattr(action, "payload"):
-                    action_idx = getattr(action.payload, "action_index", 0) if hasattr(action, "payload") else 0
+                    action_idx = (
+                        getattr(action.payload, "action_index", 0)
+                        if hasattr(action, "payload")
+                        else 0
+                    )
                 else:
                     action_idx = 0
 
                 # Store experience
-                flattened = self._flatten_observation(obs if isinstance(obs, dict) else {})
+                flattened = self._flatten_observation(
+                    obs if isinstance(obs, dict) else {}
+                )
                 exp = Experience(
                     state=flattened,
                     action_index=int(action_idx),
@@ -257,7 +275,11 @@ class NearestNeighborAgent(Agent):
         """
         data = {
             "memory": [
-                {"state": exp.state, "action_index": exp.action_index, "reward": exp.reward}
+                {
+                    "state": exp.state,
+                    "action_index": exp.action_index,
+                    "reward": exp.reward,
+                }
                 for exp in self.memory
             ],
             "config": {
@@ -271,7 +293,9 @@ class NearestNeighborAgent(Agent):
             "episodes_trained": self._episodes_trained,
         }
 
-        os.makedirs(os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True)
+        os.makedirs(
+            os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True
+        )
         with open(path, "w") as f:
             json.dump(data, f, indent=2)
 
@@ -305,7 +329,9 @@ class NearestNeighborAgent(Agent):
         self._obs_dim = data.get("obs_dim")
         self._episodes_trained = data.get("episodes_trained", 0)
 
-        logger.info(f"Loaded NN agent memory ({len(self.memory)} experiences) from {path}")
+        logger.info(
+            f"Loaded NN agent memory ({len(self.memory)} experiences) from {path}"
+        )
 
     def get_stats(self) -> Dict[str, Any]:
         """Return agent statistics.

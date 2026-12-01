@@ -99,7 +99,9 @@ class OllamaLLMClient:
         except json.JSONDecodeError as e:
             raise RuntimeError(f"Invalid JSON response from Ollama: {e}") from e
 
-    def generate_json(self, prompt: str, system_prompt: Optional[str] = None) -> Dict[str, Any]:
+    def generate_json(
+        self, prompt: str, system_prompt: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Generate structured JSON using the Ollama chat API.
 
         Adds a system prompt instructing the model to return valid JSON,
@@ -139,7 +141,8 @@ class OllamaLLMClient:
             return json.loads(text)
         except json.JSONDecodeError as e:
             raise RuntimeError(
-                f"Failed to parse JSON from Ollama response. " f"Response: {text[:200]}... Error: {e}"
+                f"Failed to parse JSON from Ollama response. "
+                f"Response: {text[:200]}... Error: {e}"
             ) from e
 
     def is_available(self) -> bool:

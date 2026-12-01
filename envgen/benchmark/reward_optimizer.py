@@ -136,24 +136,31 @@ class RewardOptimizer:
 
         if self.env_type == "puzzle":
             from envgen.environments.puzzle_env import PuzzleEnvironment
+
             return PuzzleEnvironment(env_config)
         elif self.env_type == "maze":
             from envgen.environments.maze_env import MazeEnvironment
+
             return MazeEnvironment(env_config)
         elif self.env_type == "resource":
             from envgen.environments.resource_env import ResourceEnvironment
+
             return ResourceEnvironment(env_config)
         elif self.env_type == "text":
             from envgen.environments.text_env import TextTaskEnvironment
+
             return TextTaskEnvironment(env_config)
         elif self.env_type == "cartpole":
             from envgen.environments.cartpole_env import CartPoleEnvironment
+
             return CartPoleEnvironment(env_config)
         elif self.env_type == "multi_agent":
             from envgen.environments.multi_agent_env import MultiAgentEnvironment
+
             return MultiAgentEnvironment(env_config)
         else:
             from envgen.environments.puzzle_env import PuzzleEnvironment
+
             return PuzzleEnvironment(env_config)
 
     def _create_reward_engine(self, reward_params: Dict[str, float]) -> RewardEngine:
@@ -161,8 +168,14 @@ class RewardOptimizer:
         reward_config = {
             "components": [
                 {"name": "success", "weight": reward_params.get("success_weight", 10)},
-                {"name": "progress", "weight": reward_params.get("progress_weight", 0.5)},
-                {"name": "step_penalty", "weight": -reward_params.get("step_penalty", 0.1)},
+                {
+                    "name": "progress",
+                    "weight": reward_params.get("progress_weight", 0.5),
+                },
+                {
+                    "name": "step_penalty",
+                    "weight": -reward_params.get("step_penalty", 0.1),
+                },
             ],
             "clip_reward": True,
             "reward_shaping": reward_params.get("shaping_weight", 0.0) > 0,
@@ -275,7 +288,9 @@ class RewardOptimizer:
             config_seed = self.seed + idx
             result = self._evaluate_config(reward_params, config_seed)
             result["config_index"] = idx
-            result["params_str"] = ", ".join(f"{k}={v}" for k, v in sorted(reward_params.items()))
+            result["params_str"] = ", ".join(
+                f"{k}={v}" for k, v in sorted(reward_params.items())
+            )
             self._results.append(result)
 
             if (idx + 1) % 10 == 0 or idx == len(combinations) - 1:
@@ -358,10 +373,14 @@ class RewardOptimizer:
             for other in self._results:
                 if other is result:
                     continue
-                if (other["mean_skill"] >= result["mean_skill"] and
-                    other["mean_reward"] >= result["mean_reward"] and
-                    (other["mean_skill"] > result["mean_skill"] or
-                     other["mean_reward"] > result["mean_reward"])):
+                if (
+                    other["mean_skill"] >= result["mean_skill"]
+                    and other["mean_reward"] >= result["mean_reward"]
+                    and (
+                        other["mean_skill"] > result["mean_skill"]
+                        or other["mean_reward"] > result["mean_reward"]
+                    )
+                ):
                     dominated = True
                     break
             if not dominated:

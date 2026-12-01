@@ -5,7 +5,7 @@
 ## Key Features
 
 - **6 Environment Types**: Puzzle, Maze, Resource, Text, CartPole, Multi-Agent
-- **9+ Agent Types**: PPO, PPO-Torch, GRPO, GRPO-Torch, SB3, RNN/LSTM, Transformer
+- **11 Agent Variants**: PPO, PPO-Torch, GRPO, GRPO-Torch, four SB3 algorithms, RNN, Transformer, and nearest-neighbor
 - **4 LLM Backends**: Mock, OpenAI, Ollama, Anthropic
 - **Advanced Training**: Curriculum learning, early stopping, hyperparameter search, population-based training
 - **Experiment Tracking**: JSON logging, MLflow, Weights & Biases
@@ -50,6 +50,9 @@ python -m envgen train --config configs/default.yaml
 # Benchmark an agent
 python -m envgen benchmark --agent ppo_torch --episodes 50
 
+# Compare against a random baseline on held-out environments over five seeds
+python -m envgen benchmark --agent ppo --held-out --baseline random --episodes 10 --seeds 5 --output benchmarks/held_out.json
+
 # Evaluate a checkpoint
 python -m envgen evaluate --checkpoint checkpoints/agent.pt --episodes 20
 
@@ -79,7 +82,6 @@ envgen-llm/
 ├── tests/               # Test suite
 ├── configs/             # YAML configurations
 ├── docs/                # Documentation source
-└── notebooks/           # Interactive tutorials
 ```
 
 ## Next Steps

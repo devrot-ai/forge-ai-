@@ -40,7 +40,9 @@ class GRPOAgentTorch(Agent):
     is updated using policy gradients with entropy regularization.
     """
 
-    def __init__(self, name: str = "grpo_torch", config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, name: str = "grpo_torch", config: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(name, config)
 
         try:
@@ -48,7 +50,8 @@ class GRPOAgentTorch(Agent):
             import torch
         except ImportError:
             raise ImportError(
-                "The 'torch' package is required for GRPOAgentTorch. " "Install it with: pip install torch"
+                "The 'torch' package is required for GRPOAgentTorch. "
+                "Install it with: pip install torch"
             )
 
         # GRPO hyperparameters
@@ -76,10 +79,14 @@ class GRPOAgentTorch(Agent):
         self.scaler: Optional[Any] = None
         if self.use_amp:
             try:
-                self.scaler = torch.amp.GradScaler('cuda' if torch.cuda.is_available() else None)
+                self.scaler = torch.amp.GradScaler(
+                    "cuda" if torch.cuda.is_available() else None
+                )
             except (AttributeError, Exception):
                 # Fallback for older PyTorch versions
-                self.scaler = torch.cuda.amp.GradScaler(enabled=torch.cuda.is_available())
+                self.scaler = torch.cuda.amp.GradScaler(
+                    enabled=torch.cuda.is_available()
+                )
 
         # Observation/action dimensions (set after first observation)
         self.obs_dim: Optional[int] = None
@@ -120,7 +127,9 @@ class GRPOAgentTorch(Agent):
         self.value_net = nn.Sequential(*value_layers)
 
         # Optimizer
-        all_params = list(self.policy_net.parameters()) + list(self.value_net.parameters())
+        all_params = list(self.policy_net.parameters()) + list(
+            self.value_net.parameters()
+        )
         self.optimizer = torch.optim.Adam(all_params, lr=self.learning_rate)
 
         logger.info(
@@ -196,21 +205,29 @@ class GRPOAgentTorch(Agent):
     def _encode_action(self, action: Action, available_actions: List[Action]) -> int:
         """Encode an action as an index into available actions."""
         action_type = action.action_type
-        action_params = json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        action_params = (
+            json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        )
 
         for i, avail in enumerate(available_actions):
             avail_type = avail.action_type
-            avail_params = json.dumps(avail.parameters, sort_keys=True) if avail.parameters else ""
+            avail_params = (
+                json.dumps(avail.parameters, sort_keys=True) if avail.parameters else ""
+            )
             if avail_type == action_type and avail_params == action_params:
                 return i
         return 0  # Default to first action if not found
 
-    def _decode_action(self, action_idx: int, available_actions: List[Action]) -> Action:
+    def _decode_action(
+        self, action_idx: int, available_actions: List[Action]
+    ) -> Action:
         """Decode an action index back to an Action object."""
         idx = min(max(action_idx, 0), len(available_actions) - 1)
         return available_actions[idx]
 
-    def select_action(self, observation: Observation, available_actions: List[Action]) -> Action:
+    def select_action(
+        self, observation: Observation, available_actions: List[Action]
+    ) -> Action:
         """Select an action using the policy network with epsilon-greedy exploration."""
         import torch
 
@@ -281,7 +298,9 @@ class GRPOAgentTorch(Agent):
             [
                 {
                     "obs": self._flatten_observation(t.observation),
-                    "action": self._encode_action(t.action, self._reconstruct_actions(t)),
+                    "action": self._encode_action(
+                        t.action, self._reconstruct_actions(t)
+                    ),
                     "reward": t.reward,
                     "done": t.done,
                     "next_obs": self._flatten_observation(t.next_observation),
@@ -302,7 +321,9 @@ class GRPOAgentTorch(Agent):
         action_array = np.array([b["action"] for b in self.buffer], dtype=np.int64)
         reward_array = np.array([b["reward"] for b in self.buffer], dtype=np.float32)
         done_array = np.array([b["done"] for b in self.buffer], dtype=np.float32)
-        next_obs_array = np.array([b["next_obs"] for b in self.buffer], dtype=np.float32)
+        next_obs_array = np.array(
+            [b["next_obs"] for b in self.buffer], dtype=np.float32
+        )
 
         obs_tensor = torch.FloatTensor(obs_array)
         action_tensor = torch.LongTensor(action_array)
@@ -316,7 +337,9 @@ class GRPOAgentTorch(Agent):
             next_values = self.value_net(next_obs_tensor).squeeze(-1)
 
         # Compute TD targets
-        td_targets = reward_tensor + self.discount_factor * next_values * (1 - done_tensor)
+        td_targets = reward_tensor + self.discount_factor * next_values * (
+            1 - done_tensor
+        )
 
         # GRPO: form groups and compute relative advantages
         num_transitions = len(self.buffer)
@@ -349,7 +372,10 @@ class GRPOAgentTorch(Agent):
 
         # Current policy probabilities (with AMP if enabled)
         if self.use_amp and self.scaler is not None:
-            with torch.amp.autocast('cuda' if torch.cuda.is_available() else None, enabled=torch.cuda.is_available()):
+            with torch.amp.autocast(
+                "cuda" if torch.cuda.is_available() else None,
+                enabled=torch.cuda.is_available(),
+            ):
                 logits = self.policy_net(obs_tensor)
                 probs = torch.softmax(logits, dim=-1)
                 log_probs = torch.log_softmax(logits, dim=-1)
@@ -366,12 +392,18 @@ class GRPOAgentTorch(Agent):
 
         # Clipped surrogate objective (similar to PPO for stability)
         surr1 = ratio * advantages
-        surr2 = torch.clamp(ratio, 1 - self.clip_epsilon, 1 + self.clip_epsilon) * advantages
+        surr2 = (
+            torch.clamp(ratio, 1 - self.clip_epsilon, 1 + self.clip_epsilon)
+            * advantages
+        )
         policy_loss = -torch.min(surr1, surr2).mean()
 
         # Value loss (with AMP if enabled)
         if self.use_amp and self.scaler is not None:
-            with torch.amp.autocast('cuda' if torch.cuda.is_available() else None, enabled=torch.cuda.is_available()):
+            with torch.amp.autocast(
+                "cuda" if torch.cuda.is_available() else None,
+                enabled=torch.cuda.is_available(),
+            ):
                 current_values = self.value_net(obs_tensor).squeeze(-1)
         else:
             current_values = self.value_net(obs_tensor).squeeze(-1)
@@ -467,7 +499,9 @@ class GRPOAgentTorch(Agent):
             save_data["value_state_dict"] = self.value_net.state_dict()
 
         # Save to path
-        os.makedirs(os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True)
+        os.makedirs(
+            os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True
+        )
 
         # Save network weights separately (for torch.load compatibility)
         weights_path = path + ".pt"
@@ -475,7 +509,11 @@ class GRPOAgentTorch(Agent):
 
         # Save metadata as JSON
         meta_path = path + ".json"
-        meta_save = {k: v for k, v in save_data.items() if k not in ("policy_state_dict", "value_state_dict")}
+        meta_save = {
+            k: v
+            for k, v in save_data.items()
+            if k not in ("policy_state_dict", "value_state_dict")
+        }
         with open(meta_path, "w") as f:
             json.dump(meta_save, f, indent=2, default=str)
 

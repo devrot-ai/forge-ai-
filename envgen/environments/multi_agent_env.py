@@ -151,7 +151,11 @@ class MultiAgentEnvironment(Environment):
                     self._rng.randint(0, self.grid_width - 1),
                     self._rng.randint(0, self.grid_height - 1),
                 )
-                if pos not in self.items and pos != self.agent_pos and pos != self.opponent_pos:
+                if (
+                    pos not in self.items
+                    and pos != self.agent_pos
+                    and pos != self.opponent_pos
+                ):
                     self.items.append(pos)
                     break
 
@@ -168,7 +172,9 @@ class MultiAgentEnvironment(Environment):
 
         # Handle primary agent action
         if action_type == "move":
-            reward, info, skills_this_step = self._handle_move(params.get("direction", ""))
+            reward, info, skills_this_step = self._handle_move(
+                params.get("direction", "")
+            )
         elif action_type == "collect":
             reward, info, skills_this_step = self._handle_collect()
         elif action_type == "noop":
@@ -193,7 +199,10 @@ class MultiAgentEnvironment(Environment):
             info["result"] = "lose"
 
         # Check if all items collected
-        if not self.items and self.agent_inventory + self.opponent_inventory >= self.num_items:
+        if (
+            not self.items
+            and self.agent_inventory + self.opponent_inventory >= self.num_items
+        ):
             if self.cooperation_mode:
                 reward += 5.0
             elif self.agent_inventory > self.opponent_inventory:
@@ -233,12 +242,14 @@ class MultiAgentEnvironment(Environment):
         visible_items = [
             (x, y)
             for x, y in self.items
-            if abs(x - self.agent_pos[0]) + abs(y - self.agent_pos[1]) <= self.visibility_range
+            if abs(x - self.agent_pos[0]) + abs(y - self.agent_pos[1])
+            <= self.visibility_range
         ]
 
         # Determine if opponent is visible
         opponent_visible = (
-            abs(self.opponent_pos[0] - self.agent_pos[0]) + abs(self.opponent_pos[1] - self.agent_pos[1])
+            abs(self.opponent_pos[0] - self.agent_pos[0])
+            + abs(self.opponent_pos[1] - self.agent_pos[1])
         ) <= self.visibility_range
 
         # Check if there's an item at current position
@@ -353,7 +364,9 @@ class MultiAgentEnvironment(Environment):
         nearest = None
         nearest_dist = float("inf")
         for item in self.items:
-            dist = abs(item[0] - self.opponent_pos[0]) + abs(item[1] - self.opponent_pos[1])
+            dist = abs(item[0] - self.opponent_pos[0]) + abs(
+                item[1] - self.opponent_pos[1]
+            )
             if dist < nearest_dist:
                 nearest_dist = dist
                 nearest = item

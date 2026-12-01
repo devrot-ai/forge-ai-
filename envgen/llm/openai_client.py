@@ -52,14 +52,16 @@ class OpenAILLMClient(LLMClient):
             import openai
         except ImportError:
             raise ImportError(
-                "The 'openai' package is required for OpenAILLMClient. " "Install it with: pip install openai"
+                "The 'openai' package is required for OpenAILLMClient. "
+                "Install it with: pip install openai"
             )
 
         # Resolve API key
         self.api_key = api_key or os.environ.get("OPENAI_API_KEY")
         if not self.api_key:
             raise ValueError(
-                "No OpenAI API key provided. Set the OPENAI_API_KEY environment variable " "or pass api_key explicitly."
+                "No OpenAI API key provided. Set the OPENAI_API_KEY environment variable "
+                "or pass api_key explicitly."
             )
 
         self.model = model
@@ -109,7 +111,9 @@ class OpenAILLMClient(LLMClient):
             logger.error(f"OpenAI API call failed: {e}")
             raise
 
-    def generate_json(self, prompt: str, system_prompt: Optional[str] = None) -> Dict[str, Any]:
+    def generate_json(
+        self, prompt: str, system_prompt: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Generate a JSON response from OpenAI using JSON mode.
 
         Uses OpenAI's response_format feature to encourage valid JSON output.

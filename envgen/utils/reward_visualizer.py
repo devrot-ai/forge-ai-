@@ -82,7 +82,9 @@ class RewardVisualizer:
                     if snapshot is not None:
                         snapshots.append(snapshot)
                 except json.JSONDecodeError as e:
-                    logger.warning(f"Failed to parse line {line_num} in {metrics_file}: {e}")
+                    logger.warning(
+                        f"Failed to parse line {line_num} in {metrics_file}: {e}"
+                    )
 
         run_name = os.path.basename(run_path)
         self.runs[run_name] = snapshots
@@ -108,7 +110,9 @@ class RewardVisualizer:
 
         return self.runs
 
-    def _parse_metrics_line(self, data: Dict[str, Any], default_cycle: int) -> Optional[RewardSnapshot]:
+    def _parse_metrics_line(
+        self, data: Dict[str, Any], default_cycle: int
+    ) -> Optional[RewardSnapshot]:
         """Parse a metrics JSON-lines entry into a RewardSnapshot.
 
         Args:
@@ -217,12 +221,8 @@ class RewardVisualizer:
                 lines.append(
                     f"  Avg total reward: {sum(total_rewards) / len(total_rewards):.2f}"
                 )
-                lines.append(
-                    f"  Max total reward: {max(total_rewards):.2f}"
-                )
-                lines.append(
-                    f"  Min total reward: {min(total_rewards):.2f}"
-                )
+                lines.append(f"  Max total reward: {max(total_rewards):.2f}")
+                lines.append(f"  Min total reward: {min(total_rewards):.2f}")
 
                 # Trend analysis
                 if len(snapshots) >= 2:
@@ -230,8 +230,14 @@ class RewardVisualizer:
                     second_half = total_rewards[len(total_rewards) // 2 :]
                     first_avg = sum(first_half) / len(first_half)
                     second_avg = sum(second_half) / len(second_half)
-                    trend = "improving" if second_avg > first_avg else "declining" if second_avg < first_avg else "stable"
-                    lines.append(f"  Trend: {trend} ({first_avg:.2f} -> {second_avg:.2f})")
+                    trend = (
+                        "improving"
+                        if second_avg > first_avg
+                        else "declining" if second_avg < first_avg else "stable"
+                    )
+                    lines.append(
+                        f"  Trend: {trend} ({first_avg:.2f} -> {second_avg:.2f})"
+                    )
 
         lines.append("\n" + "=" * 70)
         return "\n".join(lines)
@@ -267,7 +273,9 @@ class RewardVisualizer:
         if not stats:
             return "No data to compare."
 
-        lines.append(f"\n{'Run':<25}  {'Avg':>8}  {'Max':>8}  {'Min':>8}  {'Final':>8}  {'Cycles':>7}")
+        lines.append(
+            f"\n{'Run':<25}  {'Avg':>8}  {'Max':>8}  {'Min':>8}  {'Final':>8}  {'Cycles':>7}"
+        )
         lines.append("-" * 70)
 
         for name, st in sorted(stats.items(), key=lambda x: x[1]["avg"], reverse=True):
@@ -279,14 +287,14 @@ class RewardVisualizer:
         # Find best run
         best_run = max(stats.keys(), key=lambda k: stats[k]["avg"])
         lines.append("-" * 70)
-        lines.append(f"\nBest run by avg reward: {best_run} ({stats[best_run]['avg']:.2f})")
+        lines.append(
+            f"\nBest run by avg reward: {best_run} ({stats[best_run]['avg']:.2f})"
+        )
         lines.append("=" * 70)
 
         return "\n".join(lines)
 
-    def get_components_over_time(
-        self, run_name: str
-    ) -> Dict[str, List[float]]:
+    def get_components_over_time(self, run_name: str) -> Dict[str, List[float]]:
         """Get reward components as time series for plotting.
 
         Args:

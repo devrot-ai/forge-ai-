@@ -10,6 +10,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 
 from envgen.agents.ppo_agent import PPOAgent
@@ -113,7 +114,9 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             seed=42,
         )
 
-        with ParallelEnvironment(env_factory=_env_factory, num_workers=2, seed=42) as env:
+        with ParallelEnvironment(
+            env_factory=partial(_env_factory, cfg), num_workers=2, seed=42
+        ) as env:
             obs_list = env.reset()
             self.assertEqual(len(obs_list), 2)
             self.assertTrue(all(isinstance(obs, Observation) for obs in obs_list))
@@ -246,6 +249,90 @@ class TestConfigLoaderIntegration(unittest.TestCase):
 
 class TestBenchmarkRunnerIntegration(unittest.TestCase):
     """Integration tests for benchmark runner."""
+
+    def test_multiseed_benchmark_compares_baseline_and_saves_json(self):
+        from envgen.benchmark.runner import BenchmarkRunner, RandomBaselineAgent
+
+        runner = BenchmarkRunner(
+            agent=PPOAgent(name="benchmark_target"),
+            episodes_per_env=1,
+            env_types=["puzzle"],
+            difficulties=[DifficultyLevel.EASY],
+            seed=17,
+            num_seeds=2,
+            baseline_agent=RandomBaselineAgent(),
+        )
+
+        results = runner.run()
+
+        self.assertEqual(len(results), 1)
+        result = results[0]
+        self.assertEqual(len(result.seeds), 2)
+        self.assertEqual(len(result.seed_results), 2)
+        self.assertEqual(len(result.baseline_seed_results), 2)
+        self.assertEqual(
+            result.seeds,
+            [seed_result["seed"] for seed_result in result.baseline_seed_results],
+        )
+        self.assertIsNotNone(result.baseline_metrics)
+        self.assertGreaterEqual(result.seed_score_std, 0.0)
+        self.assertIn("overall_score_delta", result.to_dict())
+
+        with tempfile.TemporaryDirectory() as output_dir:
+            output_path = Path(output_dir) / "benchmark.json"
+            runner.save_results(str(output_path))
+            report = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(report["settings"]["num_seeds"], 2)
+        self.assertEqual(report["results"][0]["seeds"], result.seeds)
+        self.assertEqual(report["baseline_agent"]["name"], "random_baseline")
+
+    def test_held_out_suite_excludes_default_puzzle_environment(self):
+        from envgen.benchmark.runner import HELD_OUT_ENV_TYPES, BenchmarkRunner
+
+        runner = BenchmarkRunner(agent=PPOAgent(name="held_out_target"), held_out=True)
+
+        self.assertEqual(runner.env_types, HELD_OUT_ENV_TYPES)
+        self.assertNotIn("puzzle", runner.env_types)
+        with self.assertRaises(ValueError):
+            BenchmarkRunner(agent=PPOAgent(name="invalid_seed_target"), num_seeds=0)
+
+    def test_benchmark_result_reports_objective_success_and_variability(self):
+        from envgen.benchmark.runner import BenchmarkResult
+
+        observation = Observation(state={"position": [0, 0]})
+        successful_episode = Episode()
+        successful_episode.add_transition(
+            Transition(
+                observation=observation,
+                action=Action("check_goal"),
+                reward=5.0,
+                next_observation=observation,
+                done=True,
+                info={"goal_reached": True},
+            )
+        )
+        failed_episode = Episode()
+        failed_episode.add_transition(
+            Transition(
+                observation=observation,
+                action=Action("check_goal"),
+                reward=-0.1,
+                next_observation=observation,
+                done=False,
+            )
+        )
+
+        result = BenchmarkResult(
+            env_type="puzzle",
+            difficulty="easy",
+            episodes=[successful_episode, failed_episode],
+            skill_scores={},
+            overall_score=0.5,
+        )
+
+        self.assertEqual(result.success_rate, 0.5)
+        self.assertGreater(result.std_reward, 0.0)
 
     def test_benchmark_single_env(self):
         """Test benchmark runner on a single environment."""

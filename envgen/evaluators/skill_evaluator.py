@@ -26,7 +26,9 @@ class SkillEvaluator(Evaluator):
     Each skill is scored in [0, 1] based on episode analysis.
     """
 
-    def __init__(self, name: str = "skill_evaluator", config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, name: str = "skill_evaluator", config: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(name, config)
 
         self.skill_names = [
@@ -103,7 +105,9 @@ class SkillEvaluator(Evaluator):
                 # Normalize to [0, 1]
                 avg_score = max(0.0, min(1.0, avg_score))
 
-                raw_value = sum(self._get_raw_skill_value(ep, skill) for ep in episodes) / len(episodes)
+                raw_value = sum(
+                    self._get_raw_skill_value(ep, skill) for ep in episodes
+                ) / len(episodes)
 
                 scores[skill] = SkillScore(
                     skill_name=skill,
@@ -132,140 +136,145 @@ class SkillEvaluator(Evaluator):
             return 0.0
 
     def _score_navigation(self, episode: Episode) -> float:
-        """Score navigation skill based on movement efficiency."""
-        if not episode.transitions:
+        """Score navigation from observed movement outcomes."""
+        moves = [t for t in episode.transitions if t.action.action_type == "move"]
+        if not moves:
             return 0.0
-
-        # Count successful moves vs total moves
-        successful_moves = 0
-        total_moves = 0
-        skills = []
-
-        for t in episode.transitions:
-            if t.action.action_type == "move":
-                total_moves += 1
-                if t.info.get("moved", False):
-                    successful_moves += 1
-            skills.extend(t.info.get("skills_demonstrated", []))
-
-        # Navigation skill demonstration
-        nav_count = skills.count("navigation")
-
-        if total_moves == 0:
-            return 0.1
-
-        move_success_rate = successful_moves / total_moves
-        nav_skill_rate = min(1.0, nav_count / max(1, len(episode.transitions)))
-
-        return 0.6 * move_success_rate + 0.4 * nav_skill_rate
+        return sum(self._did_move(t) for t in moves) / len(moves)
 
     def _score_planning(self, episode: Episode) -> float:
-        """Score planning skill based on goal-directed behavior."""
+        """Score planning from task completion and measurable task progress."""
+        if self._episode_succeeded(episode):
+            return 1.0
         if not episode.transitions:
             return 0.0
 
-        skills = []
-        for t in episode.transitions:
-            skills.extend(t.info.get("skills_demonstrated", []))
+        start_state = episode.transitions[0].observation.state
+        end_state = episode.transitions[-1].next_observation.state
+        start_remaining = start_state.get("items_remaining")
+        end_remaining = end_state.get("items_remaining")
+        if not isinstance(start_remaining, (int, float)) or not isinstance(
+            end_remaining, (int, float)
+        ):
+            return 0.0
 
-        plan_count = skills.count("planning")
-        plan_rate = min(1.0, plan_count / max(1, len(episode.transitions)))
-
-        # Bonus for completing the task
-        success_bonus = 0.0
-        for t in episode.transitions:
-            if t.info.get("goal_reached", False):
-                success_bonus = 0.3
-                break
-
-        return min(1.0, plan_rate + success_bonus)
+        parameters = (episode.environment_config or {}).get("parameters", {})
+        total_items = parameters.get("num_items", start_remaining)
+        if (
+            isinstance(total_items, bool)
+            or not isinstance(total_items, (int, float))
+            or total_items <= 0
+        ):
+            return 0.0
+        return min(1.0, max(0.0, start_remaining - end_remaining) / total_items)
 
     def _score_reasoning(self, episode: Episode) -> float:
-        """Score reasoning skill based on correct decisions."""
-        if not episode.transitions:
+        """Score reasoning from correct collection attempts."""
+        attempts = [t for t in episode.transitions if t.action.action_type == "collect"]
+        if not attempts:
             return 0.0
-
-        skills = []
-        for t in episode.transitions:
-            skills.extend(t.info.get("skills_demonstrated", []))
-
-        reasoning_count = skills.count("reasoning")
-        reasoning_rate = min(1.0, reasoning_count / max(1, len(episode.transitions)))
-
-        # Bonus for successful collections
-        collect_success = 0
-        collect_attempts = 0
-        for t in episode.transitions:
-            if t.action.action_type == "collect":
-                collect_attempts += 1
-                if t.info.get("collected"):
-                    collect_success += 1
-
-        if collect_attempts > 0:
-            collect_rate = collect_success / collect_attempts
-            return 0.5 * reasoning_rate + 0.5 * collect_rate
-
-        return reasoning_rate
+        return sum(self._did_collect(t) for t in attempts) / len(attempts)
 
     def _score_memory(self, episode: Episode) -> float:
-        """Score memory skill based on item collection and revisiting."""
+        """Score memory from the fraction of task items actually collected."""
         if not episode.transitions:
             return 0.0
 
-        skills = []
-        for t in episode.transitions:
-            skills.extend(t.info.get("skills_demonstrated", []))
-
-        memory_count = skills.count("memory")
-        memory_rate = min(1.0, memory_count / max(1, len(episode.transitions)))
-
-        # Check items collected
-        items_collected = 0
-        for t in episode.transitions:
-            if t.info.get("collected"):
-                items_collected += 1
-
-        # Get max items from env config
-        max_items = 3
-        if episode.environment_config:
-            max_items = episode.environment_config.get("parameters", {}).get("num_items", 3)
-
-        collection_rate = items_collected / max(1, max_items)
-
-        return 0.4 * memory_rate + 0.6 * min(1.0, collection_rate)
+        parameters = (episode.environment_config or {}).get("parameters", {})
+        max_items = parameters.get("num_items", 3)
+        if (
+            isinstance(max_items, bool)
+            or not isinstance(max_items, (int, float))
+            or max_items <= 0
+        ):
+            return 0.0
+        collected = sum(self._did_collect(t) for t in episode.transitions)
+        return min(1.0, collected / max_items)
 
     def _score_efficiency(self, episode: Episode) -> float:
-        """Score efficiency based on steps used vs optimal."""
-        if not episode.transitions:
+        """Score efficiency for completed tasks relative to an estimated path length."""
+        if not episode.transitions or not self._episode_succeeded(episode):
             return 0.0
 
         # Get grid size to estimate optimal path
         grid_size = 5
         if episode.environment_config:
-            grid_size = episode.environment_config.get("parameters", {}).get("grid_size", 5)
+            grid_size = episode.environment_config.get("parameters", {}).get(
+                "grid_size", 5
+            )
 
         # Optimal steps ≈ grid_size * num_items (rough estimate)
         num_items = 3
         if episode.environment_config:
-            num_items = episode.environment_config.get("parameters", {}).get("num_items", 3)
+            num_items = episode.environment_config.get("parameters", {}).get(
+                "num_items", 3
+            )
 
         optimal_steps = grid_size * num_items
         actual_steps = episode.length
-
-        # Efficiency = optimal / actual (capped at 1.0)
-        if actual_steps == 0:
-            return 0.0
 
         efficiency = optimal_steps / max(1, actual_steps)
         return min(1.0, efficiency)
 
     def _get_raw_skill_value(self, episode: Episode, skill: str) -> float:
-        """Get raw (unnormalized) value for a skill."""
-        count = 0
-        for t in episode.transitions:
-            if skill in t.info.get("skills_demonstrated", []):
-                count += 1
-        return count
+        """Get raw outcome counts for a skill."""
+        if skill == "navigation":
+            return float(
+                sum(
+                    self._did_move(t)
+                    for t in episode.transitions
+                    if t.action.action_type == "move"
+                )
+            )
+        if skill == "planning":
+            return float(self._episode_succeeded(episode))
+        if skill == "reasoning":
+            return float(
+                sum(
+                    self._did_collect(t)
+                    for t in episode.transitions
+                    if t.action.action_type == "collect"
+                )
+            )
+        if skill == "memory":
+            return float(sum(self._did_collect(t) for t in episode.transitions))
+        if skill == "efficiency":
+            return float(episode.length) if self._episode_succeeded(episode) else 0.0
+        return 0.0
+
+    @staticmethod
+    def _episode_succeeded(episode: Episode) -> bool:
+        """Return whether the environment reported an objective terminal success."""
+        return any(
+            t.info.get("goal_reached") is True
+            or (t.done and t.info.get("success") is True)
+            for t in episode.transitions
+        )
+
+    @staticmethod
+    def _did_move(transition: Any) -> bool:
+        """Infer movement from observed state, falling back to environment outcome info."""
+        for key in ("position", "agent_pos"):
+            start = transition.observation.state.get(key)
+            end = transition.next_observation.state.get(key)
+            if start is not None and end is not None:
+                return start != end
+        return transition.info.get("moved") is True
+
+    @staticmethod
+    def _did_collect(transition: Any) -> bool:
+        """Infer a successful collection from outcome info or inventory change."""
+        collected = transition.info.get("collected")
+        if collected is not None and collected is not False:
+            return True
+
+        start = transition.observation.state.get("collected_items")
+        end = transition.next_observation.state.get("collected_items")
+        if isinstance(start, (list, tuple, set)) and isinstance(
+            end, (list, tuple, set)
+        ):
+            return len(end) > len(start)
+        return False
 
     def _compute_episode_stats(self, episodes: List[Episode]) -> Dict[str, float]:
         """Compute aggregate statistics over episodes."""
@@ -275,13 +284,8 @@ class SkillEvaluator(Evaluator):
         rewards = [ep.total_reward for ep in episodes]
         lengths = [ep.length for ep in episodes]
 
-        # Count successes
-        successes = 0
-        for ep in episodes:
-            for t in ep.transitions:
-                if t.info.get("goal_reached", False):
-                    successes += 1
-                    break
+        success_flags = [self._episode_succeeded(ep) for ep in episodes]
+        successes = sum(success_flags)
 
         return {
             "mean_reward": statistics.mean(rewards),
@@ -289,6 +293,12 @@ class SkillEvaluator(Evaluator):
             "max_reward": max(rewards),
             "min_reward": min(rewards),
             "mean_length": statistics.mean(lengths),
+            "std_length": statistics.stdev(lengths) if len(lengths) > 1 else 0.0,
             "success_rate": successes / len(episodes),
+            "success_std": (
+                statistics.stdev([float(success) for success in success_flags])
+                if len(episodes) > 1
+                else 0.0
+            ),
             "total_episodes": len(episodes),
         }

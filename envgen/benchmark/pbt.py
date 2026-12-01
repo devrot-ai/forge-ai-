@@ -28,7 +28,7 @@ class AgentMember:
     def __init__(self, member_id: int, hyperparams: Dict[str, Any]):
         self.member_id = member_id
         self.hyperparams = hyperparams.copy()
-        self.best_score: float = float('-inf')
+        self.best_score: float = float("-inf")
         self.current_score: float = 0.0
         self.generation: int = 0
         self.history: List[float] = []
@@ -88,18 +88,21 @@ class PopulationBasedTrainer:
         self.elite_fraction: float = self.config.get("elite_fraction", 0.2)
 
         # Search space for hyperparameters
-        self.search_space: Dict[str, List[float]] = self.config.get("search_space", {
-            "learning_rate": [1e-4, 1e-3, 3e-3, 1e-2],
-            "epsilon": [0.1, 0.2, 0.3, 0.5],
-            "hidden_size": [32, 64, 128, 256],
-        })
+        self.search_space: Dict[str, List[float]] = self.config.get(
+            "search_space",
+            {
+                "learning_rate": [1e-4, 1e-3, 3e-3, 1e-2],
+                "epsilon": [0.1, 0.2, 0.3, 0.5],
+                "hidden_size": [32, 64, 128, 256],
+            },
+        )
 
         # Population
         self.population: List[AgentMember] = []
         self.generation: int = 0
 
         # Stats
-        self.best_ever_score: float = float('-inf')
+        self.best_ever_score: float = float("-inf")
         self.best_ever_hyperparams: Dict[str, Any] = {}
         self.generation_scores: List[float] = []
 
@@ -124,9 +127,7 @@ class PopulationBasedTrainer:
             member = AgentMember(member_id=i, hyperparams=hyperparams)
             self.population.append(member)
 
-        logger.info(
-            f"Initialized PBT population with {self.population_size} members"
-        )
+        logger.info(f"Initialized PBT population with {self.population_size} members")
         return self.population
 
     def mutate_hyperparams(self, member: AgentMember) -> AgentMember:
@@ -147,7 +148,9 @@ class PopulationBasedTrainer:
                     current_value = new_hyperparams[param_name]
                     min_val = min(param_values)
                     max_val = max(param_values)
-                    mutation = random.gauss(0, self.mutation_strength * (max_val - min_val))
+                    mutation = random.gauss(
+                        0, self.mutation_strength * (max_val - min_val)
+                    )
                     new_value = current_value + mutation
                     new_value = max(min_val, min(max_val, new_value))
                     new_hyperparams[param_name] = new_value
@@ -162,7 +165,9 @@ class PopulationBasedTrainer:
         new_member.generation = member.generation + 1
         return new_member
 
-    def share_best_config(self, best_member: AgentMember, target_member: AgentMember) -> AgentMember:
+    def share_best_config(
+        self, best_member: AgentMember, target_member: AgentMember
+    ) -> AgentMember:
         """Copy the best configuration to a target member.
 
         Args:
@@ -183,9 +188,7 @@ class PopulationBasedTrainer:
         )
         return new_member
 
-    def evaluate_population(
-        self, scores: List[float]
-    ) -> Tuple[List[float], List[int]]:
+    def evaluate_population(self, scores: List[float]) -> Tuple[List[float], List[int]]:
         """Evaluate the population and return sorted scores and indices.
 
         Args:
@@ -252,7 +255,10 @@ class PopulationBasedTrainer:
                 mutated = self.mutate_hyperparams(member)
 
                 # Periodically share best config
-                if self.generation % self.sharing_interval == 0 and rank >= len(self.population) // 2:
+                if (
+                    self.generation % self.sharing_interval == 0
+                    and rank >= len(self.population) // 2
+                ):
                     best_member = self.population[sorted_indices[0]]
                     mutated = self.share_best_config(best_member, mutated)
 
@@ -267,7 +273,7 @@ class PopulationBasedTrainer:
             )
             new_population.append(new_member)
 
-        self.population = new_population[:self.population_size]
+        self.population = new_population[: self.population_size]
         return self.population
 
     def get_best_member(self) -> Optional[AgentMember]:
@@ -297,7 +303,8 @@ class PopulationBasedTrainer:
         """Return statistics about the PBT process."""
         avg_score = (
             sum(m.current_score for m in self.population) / len(self.population)
-            if self.population else 0.0
+            if self.population
+            else 0.0
         )
         return {
             "generation": self.generation,
@@ -323,12 +330,14 @@ class PopulationBasedTrainer:
             member_path = os.path.join(path, f"member_{member.member_id}.json")
             with open(member_path, "w") as f:
                 import json
+
                 json.dump(member.to_dict(), f, indent=2)
 
         # Save population stats
         stats_path = os.path.join(path, "pbt_stats.json")
         with open(stats_path, "w") as f:
             import json
+
             json.dump(self.get_stats(), f, indent=2)
 
         logger.info(f"Saved PBT population to {path}")
@@ -349,12 +358,13 @@ class PopulationBasedTrainer:
             if os.path.exists(member_path):
                 with open(member_path, "r") as f:
                     import json
+
                     data = json.load(f)
                 member = AgentMember(
                     member_id=data["member_id"],
                     hyperparams=data["hyperparams"],
                 )
-                member.best_score = data.get("best_score", float('-inf'))
+                member.best_score = data.get("best_score", float("-inf"))
                 member.current_score = data.get("current_score", 0.0)
                 member.generation = data.get("generation", 0)
                 member.history = data.get("history", [])

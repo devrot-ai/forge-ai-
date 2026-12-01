@@ -69,7 +69,9 @@ class EnvironmentRegistry:
         Returns:
             Unique ID assigned to this config
         """
-        env_id = config.name.replace(" ", "_").replace(" ", "_") + "_" + uuid.uuid4().hex[:8]
+        env_id = (
+            config.name.replace(" ", "_").replace(" ", "_") + "_" + uuid.uuid4().hex[:8]
+        )
         filename = env_id + ".json"
         filepath = os.path.join(self.registry_dir, filename)
 
@@ -126,7 +128,9 @@ class EnvironmentRegistry:
 
         return EnvironmentConfig.from_dict(entry["config"])
 
-    def load_with_metadata(self, env_id: str) -> tuple[EnvironmentConfig, Dict[str, Any]]:
+    def load_with_metadata(
+        self, env_id: str
+    ) -> tuple[EnvironmentConfig, Dict[str, Any]]:
         """Load an environment config with its metadata.
 
         Args:

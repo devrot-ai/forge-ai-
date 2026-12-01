@@ -253,6 +253,123 @@ class TestSkillEvaluator(unittest.TestCase):
         self.assertGreater(result.overall_score, 0)
         self.assertIn("mean_reward", result.episode_stats)
 
+    def test_skill_scores_use_outcomes_not_skill_labels(self):
+        obs = Observation(
+            state={"position": [0, 0], "collected_items": [], "items_remaining": 3, "grid_size": 5}
+        )
+        transition = Transition(
+            observation=obs,
+            action=Action(action_type="move", parameters={"direction": "left"}),
+            reward=0.0,
+            next_observation=obs,
+            done=False,
+            info={"moved": False, "skills_demonstrated": self.evaluator.get_skill_names()},
+        )
+        episode = Episode()
+        episode.add_transition(transition)
+        episode.environment_config = {"parameters": {"grid_size": 5, "num_items": 3}}
+
+        result = self.evaluator.evaluate([episode], "test_agent")
+
+        for skill in ("navigation", "planning", "reasoning", "memory", "efficiency"):
+            self.assertEqual(result.get_skill_score(skill), 0.0)
+        self.assertEqual(result.episode_stats["success_rate"], 0.0)
+
+
+class TestEnvironmentGeneratorValidation(unittest.TestCase):
+    """Test validation and fallback behavior for generated environments."""
+
+    def setUp(self):
+        self.generator = EnvironmentGenerator(MockLLMClient())
+
+    def test_parse_response_validates_configs(self):
+        response = {
+            "environments": [
+                {
+                    "name": "valid_env",
+                    "description": "A valid generated environment",
+                    "difficulty": "medium",
+                    "parameters": {"grid_size": 5, "num_items": 2},
+                    "target_skills": ["navigation"],
+                },
+                {
+                    "name": "invalid_grid",
+                    "description": "An invalid generated environment",
+                    "parameters": {"grid_size": 1},
+                },
+                None,
+            ]
+        }
+
+        configs = self.generator._parse_response(response)
+
+        self.assertEqual(len(configs), 1)
+        self.assertEqual(configs[0].name, "valid_env")
+        self.assertEqual(configs[0].difficulty, DifficultyLevel.MEDIUM)
+
+    def test_parse_response_rejects_malformed_response(self):
+        self.assertEqual(self.generator._parse_response(["not", "an", "object"]), [])
+
+    def test_mock_generates_valid_configs_for_many_skills(self):
+        skill_keywords = [
+            "navigation",
+            "planning",
+            "reasoning",
+            "memory",
+            "tool",
+            "search",
+            "solve",
+            "pattern",
+            "logic",
+            "math",
+        ]
+        response = MockLLMClient().generate_json(f"Skills to train: {', '.join(skill_keywords)}")
+
+        configs = self.generator._parse_response(response)
+
+        self.assertEqual(len(configs), len(skill_keywords))
+
+    def test_initial_generation_uses_fallback_when_all_configs_are_invalid(self):
+        class InvalidResponseClient(MockLLMClient):
+            def generate_json(self, prompt, system_prompt=None):
+                return {"environments": [{"name": "", "description": "Missing name"}]}
+
+        generator = EnvironmentGenerator(InvalidResponseClient())
+
+        configs = generator.generate_initial(
+            task_description="Navigate to a goal",
+            skills=["navigation", "planning"],
+            difficulty=DifficultyLevel.EASY,
+            num_environments=2,
+        )
+
+        self.assertEqual(len(configs), 2)
+        self.assertEqual(configs[0].target_skills, ["navigation"])
+        self.assertEqual(configs[1].target_skills, ["planning"])
+        self.assertTrue(generator.generation_history[-1]["used_fallback"])
+
+    def test_adaptation_keeps_current_configs_when_all_configs_are_invalid(self):
+        class InvalidResponseClient(MockLLMClient):
+            def generate_json(self, prompt, system_prompt=None):
+                return {"environments": [{"name": "", "description": "Missing name"}]}
+
+        generator = EnvironmentGenerator(InvalidResponseClient())
+        current_configs = [
+            EnvironmentConfig(
+                name="current_env",
+                description="Existing training environment",
+                difficulty=DifficultyLevel.EASY,
+                parameters={"grid_size": 5},
+                target_skills=["navigation"],
+            )
+        ]
+        evaluation_result = EvaluationResult(agent_id="test_agent", overall_score=0.2)
+
+        configs = generator.adapt_environments(evaluation_result, current_configs, "Navigate to a goal")
+
+        self.assertEqual(configs, current_configs)
+        self.assertTrue(generator.generation_history[-1]["used_fallback"])
+
 
 class TestCurriculumManager(unittest.TestCase):
     """Test the curriculum manager."""

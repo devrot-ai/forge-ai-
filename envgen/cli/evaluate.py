@@ -144,7 +144,11 @@ def evaluate(args: argparse.Namespace) -> None:
 
     # Determine environments to evaluate on
     env_types = args.env_types.split(",") if args.env_types else ["puzzle"]
-    difficulties = args.difficulties.split(",") if args.difficulties else ["easy", "medium", "hard"]
+    difficulties = (
+        args.difficulties.split(",")
+        if args.difficulties
+        else ["easy", "medium", "hard"]
+    )
 
     # Run evaluation
     evaluator = SkillEvaluator()

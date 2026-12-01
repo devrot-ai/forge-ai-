@@ -41,7 +41,9 @@ class TransformerAgent(Agent):
     Maintains a sliding window of observations (configurable max_seq_length).
     """
 
-    def __init__(self, name: str = "transformer", config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, name: str = "transformer", config: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(name, config)
         # torch is imported at module level; ImportError will propagate if missing
 
@@ -92,7 +94,7 @@ class TransformerAgent(Agent):
     def _flatten_observation(self, observation: Observation) -> np.ndarray:
         """Flatten observation dict to numpy array for PyTorch input."""
         # Unwrap Observation objects
-        if hasattr(observation, 'state'):
+        if hasattr(observation, "state"):
             observation = observation.state
         if isinstance(observation, dict):
             values = []
@@ -134,7 +136,7 @@ class TransformerAgent(Agent):
         actual_heads = self.num_heads
         while obs_dim % actual_heads != 0 and actual_heads > 1:
             actual_heads -= 1
-        
+
         # Transformer encoder layers
         encoder_layer = nn.TransformerEncoderLayer(
             d_model=obs_dim,
@@ -169,7 +171,9 @@ class TransformerAgent(Agent):
         )
         self.optimizer = torch.optim.Adam(all_params, lr=self.learning_rate)
 
-    def select_action(self, observation: Observation, episode_id: Optional[int] = None) -> Action:
+    def select_action(
+        self, observation: Observation, episode_id: Optional[int] = None
+    ) -> Action:
         """Select an action using the Transformer policy network.
 
         Maintains a sliding window of observations for self-attention.
@@ -183,7 +187,7 @@ class TransformerAgent(Agent):
 
         # Trim history to max sequence length
         if len(self.obs_history) > self.max_seq_length:
-            self.obs_history = self.obs_history[-self.max_seq_length:]
+            self.obs_history = self.obs_history[-self.max_seq_length :]
 
         # Initialize networks on first observation
         if self.obs_dim is None:
@@ -192,7 +196,9 @@ class TransformerAgent(Agent):
 
         # Convert observation history to tensor with sequence dimension
         seq_length = len(self.obs_history)
-        obs_seq = torch.FloatTensor(self.obs_history).unsqueeze(0)  # (1, seq_len, obs_dim)
+        obs_seq = torch.FloatTensor(self.obs_history).unsqueeze(
+            0
+        )  # (1, seq_len, obs_dim)
 
         # Add positional encoding
         pos_enc = self.positional_encoding(obs_seq)
@@ -211,6 +217,7 @@ class TransformerAgent(Agent):
             action_idx = random.randint(0, self.action_dim - 1)
         else:
             import torch.nn.functional as F
+
             probs = F.softmax(action_logits, dim=-1)
             dist = torch.distributions.Categorical(probs)
             action_idx = dist.sample().item()
@@ -218,25 +225,35 @@ class TransformerAgent(Agent):
         # Decay exploration
         self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
 
-        return Action(action_type=str(action_idx), parameters={"action_idx": action_idx})
+        return Action(
+            action_type=str(action_idx), parameters={"action_idx": action_idx}
+        )
 
     def reset_episode(self) -> None:
         """Reset observation history for a new episode."""
         self.obs_history = []
 
-    def store_transition(self, obs: Observation, action: Action, reward: float,
-                         next_obs: Observation, done: bool) -> None:
+    def store_transition(
+        self,
+        obs: Observation,
+        action: Action,
+        reward: float,
+        next_obs: Observation,
+        done: bool,
+    ) -> None:
         """Store a transition in the training buffer."""
         transition = {
             "obs": self._flatten_observation(obs),
-            "action": action.parameters.get("action_idx", 0) if action.parameters else 0,
+            "action": (
+                action.parameters.get("action_idx", 0) if action.parameters else 0
+            ),
             "reward": reward,
             "next_obs": self._flatten_observation(next_obs),
             "done": done,
         }
         self.buffer.append(transition)
         if len(self.buffer) > self.max_buffer_size:
-            self.buffer = self.buffer[-self.max_buffer_size:]
+            self.buffer = self.buffer[-self.max_buffer_size :]
 
     def train(self, episodes: List[Episode]) -> Dict[str, Any]:
         """Train the Transformer agent using PPO-style updates.
@@ -254,12 +271,18 @@ class TransformerAgent(Agent):
         all_transitions = []
         for episode in episodes:
             for transition in episode.transitions:
-                all_transitions.append({
-                    "obs": self._flatten_observation(transition.observation),
-                    "action": transition.action.parameters.get("action_idx", 0) if transition.action.parameters else 0,
-                    "reward": transition.reward,
-                    "done": transition.done,
-                })
+                all_transitions.append(
+                    {
+                        "obs": self._flatten_observation(transition.observation),
+                        "action": (
+                            transition.action.parameters.get("action_idx", 0)
+                            if transition.action.parameters
+                            else 0
+                        ),
+                        "reward": transition.reward,
+                        "done": transition.done,
+                    }
+                )
 
         if not all_transitions:
             return {"loss": 0.0, "policy_loss": 0.0, "value_loss": 0.0}
@@ -276,7 +299,10 @@ class TransformerAgent(Agent):
         # Compute returns
         returns = []
         for j in range(len(rewards)):
-            ret = sum(rewards[j + i] * (self.discount_factor ** i) for i in range(len(rewards) - j))
+            ret = sum(
+                rewards[j + i] * (self.discount_factor**i)
+                for i in range(len(rewards) - j)
+            )
             returns.append(ret)
 
         # Convert to tensors
@@ -309,8 +335,12 @@ class TransformerAgent(Agent):
             dist = torch.distributions.Categorical(logits=action_logits)
             new_log_prob = dist.log_prob(action_tensor)
             ratio = torch.exp(new_log_prob - old_log_prob)
-            clipped_ratio = torch.clamp(ratio, 1.0 - self.clip_epsilon, 1.0 + self.clip_epsilon)
-            policy_loss = -torch.min(ratio * advantage_tensor, clipped_ratio * advantage_tensor).mean()
+            clipped_ratio = torch.clamp(
+                ratio, 1.0 - self.clip_epsilon, 1.0 + self.clip_epsilon
+            )
+            policy_loss = -torch.min(
+                ratio * advantage_tensor, clipped_ratio * advantage_tensor
+            ).mean()
 
             # Entropy bonus
             entropy = dist.entropy().mean()
@@ -348,7 +378,9 @@ class TransformerAgent(Agent):
             "entropy": entropy.item(),
         }
 
-    def _compute_gae_advantages(self, rewards: List[float], dones: List[int]) -> List[float]:
+    def _compute_gae_advantages(
+        self, rewards: List[float], dones: List[int]
+    ) -> List[float]:
         """Compute Generalized Advantage Estimation."""
         gae = 0.0
         advantages = []
@@ -385,12 +417,18 @@ class TransformerAgent(Agent):
         }
 
         if self.transformer_encoder is not None:
-            state["transformer_encoder_state_dict"] = self.transformer_encoder.state_dict()
+            state["transformer_encoder_state_dict"] = (
+                self.transformer_encoder.state_dict()
+            )
             state["policy_head_state_dict"] = self.policy_head.state_dict()
             state["value_head_state_dict"] = self.value_head.state_dict()
             state["optimizer_state_dict"] = self.optimizer.state_dict()
 
-        save_path = os.path.join(path, f"{self.name}_transformer.pt") if os.path.isdir(path) else path
+        save_path = (
+            os.path.join(path, f"{self.name}_transformer.pt")
+            if os.path.isdir(path)
+            else path
+        )
         torch.save(state, save_path)
         logger.info(f"Saved Transformer agent to {save_path}")
 
@@ -398,7 +436,11 @@ class TransformerAgent(Agent):
         """Load agent state from checkpoint."""
         import torch
 
-        load_path = path if os.path.isfile(path) else os.path.join(path, f"{self.name}_transformer.pt")
+        load_path = (
+            path
+            if os.path.isfile(path)
+            else os.path.join(path, f"{self.name}_transformer.pt")
+        )
         state = torch.load(load_path)
 
         self.hidden_size = state.get("hidden_size", self.hidden_size)
@@ -414,7 +456,9 @@ class TransformerAgent(Agent):
             obs_dim = state.get("obs_dim", self.obs_dim or 64)
             action_dim = state.get("action_dim", self.action_dim or 6)
             self._init_networks(obs_dim, action_dim)
-            self.transformer_encoder.load_state_dict(state["transformer_encoder_state_dict"])
+            self.transformer_encoder.load_state_dict(
+                state["transformer_encoder_state_dict"]
+            )
             self.policy_head.load_state_dict(state["policy_head_state_dict"])
             self.value_head.load_state_dict(state["value_head_state_dict"])
             self.optimizer.load_state_dict(state["optimizer_state_dict"])
@@ -446,10 +490,12 @@ class PositionalEncoding(nn.Module):
         super().__init__()
         pe = torch.zeros(max_seq_length, d_model)
         position = torch.arange(0, max_seq_length, dtype=torch.float).unsqueeze(1)
-        div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-np.log(10000.0) / d_model))
+        div_term = torch.exp(
+            torch.arange(0, d_model, 2).float() * (-np.log(10000.0) / d_model)
+        )
         pe[:, 0::2] = torch.sin(position * div_term)
         if d_model % 2 == 1:
-            pe[:, 1::2] = torch.cos(position * div_term[:d_model // 2])
+            pe[:, 1::2] = torch.cos(position * div_term[: d_model // 2])
         else:
             pe[:, 1::2] = torch.cos(position * div_term)
         pe = pe.unsqueeze(0)  # (1, max_seq_length, d_model)
@@ -464,4 +510,4 @@ class PositionalEncoding(nn.Module):
         Returns:
             Tensor with positional encoding added
         """
-        return x + self.pe[:, :x.size(1), :]
+        return x + self.pe[:, : x.size(1), :]

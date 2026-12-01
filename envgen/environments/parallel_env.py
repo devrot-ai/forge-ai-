@@ -172,7 +172,9 @@ class ParallelEnvironment:
         self._dones = [False] * self.num_workers
         return self._obs_list
 
-    def step(self, actions: List[Action]) -> Tuple[List[Observation], List[float], List[bool], List[Dict[str, Any]]]:
+    def step(
+        self, actions: List[Action]
+    ) -> Tuple[List[Observation], List[float], List[bool], List[Dict[str, Any]]]:
         """Execute actions in all parallel environments.
 
         Args:

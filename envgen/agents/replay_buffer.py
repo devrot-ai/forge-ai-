@@ -111,7 +111,9 @@ class ReplayBuffer:
 
             self._pos = (self._pos + 1) % self.capacity
 
-    def add_batch(self, transitions: List[Transition], priorities: Optional[List[float]] = None):
+    def add_batch(
+        self, transitions: List[Transition], priorities: Optional[List[float]] = None
+    ):
         """Add multiple transitions to the buffer.
 
         Args:
@@ -232,4 +234,7 @@ class ReplayBuffer:
         return self._size
 
     def __repr__(self) -> str:
-        return f"ReplayBuffer(size={self._size}/{self.capacity}, " f"alpha={self.alpha}, epsilon={self.epsilon})"
+        return (
+            f"ReplayBuffer(size={self._size}/{self.capacity}, "
+            f"alpha={self.alpha}, epsilon={self.epsilon})"
+        )

@@ -42,7 +42,9 @@ class RewardEngine:
         self.config = config or {}
         self.components: List[RewardComponent] = []
         self.shaping_function: Optional[Callable[[float, int, int], float]] = None
-        self.clip_range: tuple[float, float] = self.config.get("clip_range", (-10.0, 10.0))
+        self.clip_range: tuple[float, float] = self.config.get(
+            "clip_range", (-10.0, 10.0)
+        )
         self.normalization: Dict[str, Dict[str, float]] = {}
 
     def add_component(
@@ -76,7 +78,9 @@ class RewardEngine:
 
         # Apply shaping if configured
         if self.shaping_function is not None:
-            total = self.shaping_function(total, transition.reward, transition.observation.state.get("step", 0))
+            total = self.shaping_function(
+                total, transition.reward, transition.observation.state.get("step", 0)
+            )
 
         # Clip reward
         total = max(self.clip_range[0], min(self.clip_range[1], total))
@@ -103,7 +107,9 @@ class RewardEngine:
 
         return component_totals
 
-    def set_shaping_function(self, shaping_fn: Callable[[float, int, int], float]) -> None:
+    def set_shaping_function(
+        self, shaping_fn: Callable[[float, int, int], float]
+    ) -> None:
         """Set a reward shaping function.
 
         Args:

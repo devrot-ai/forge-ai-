@@ -3,7 +3,10 @@
 from envgen.curriculum.manager import CurriculumManager, CurriculumStage
 
 try:
-    from envgen.curriculum.llm_curriculum import LLMCurriculumManager, CurriculumDecision
+    from envgen.curriculum.llm_curriculum import (
+        CurriculumDecision,
+        LLMCurriculumManager,
+    )
 except ImportError:
     LLMCurriculumManager = None  # type: ignore
     CurriculumDecision = None  # type: ignore

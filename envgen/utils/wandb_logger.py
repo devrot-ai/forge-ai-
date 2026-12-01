@@ -165,7 +165,9 @@ class WandbLogger:
             for key, value in params.items():
                 wandb.run.config[key] = value
 
-    def log_artifact(self, filepath: str, artifact_name: str, artifact_type: str = "file") -> None:
+    def log_artifact(
+        self, filepath: str, artifact_name: str, artifact_type: str = "file"
+    ) -> None:
         """Log a file as a W&B artifact.
 
         Args:
@@ -196,9 +198,7 @@ class WandbLogger:
             last_metrics = self._metrics[-1]
             summary["last_reward_mean"] = last_metrics.get("reward_mean")
             summary["last_skill_scores"] = {
-                k: v
-                for k, v in last_metrics.items()
-                if k.startswith("skill_")
+                k: v for k, v in last_metrics.items() if k.startswith("skill_")
             }
 
         # Save summary to JSON

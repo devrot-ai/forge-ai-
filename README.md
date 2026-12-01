@@ -301,22 +301,34 @@ task:
 training:
   max_cycles: 10
   episodes_per_cycle: 50
+  eval_episodes: 20
+  initial_difficulty: easy
+  num_initial_envs: 5
+  save_interval: 5
 
 agent:
-  type: ppo_torch
-  config:
-    learning_rate: 0.001
-    hidden_size: 128
+  type: ppo
+  learning_rate: 0.1
+  discount_factor: 0.95
+  initial_epsilon: 0.3
+  epsilon_min: 0.05
+  epsilon_decay: 0.95
+  max_experience: 100
 
 environment:
   type: puzzle
-  initial_difficulty: easy
+  default_grid_size: 5
+  default_num_items: 3
+  default_num_obstacles: 2
 
 llm:
-  type: mock
+  client: mock
+  model: gpt-4o-mini
 ```
 
-Change the agent type, environment type, LLM backend, or any hyperparameter here. The CLI flags override these values when you run a command.
+This example follows the supported `configs/default.yaml` structure: agent parameters are flat under `agent`, and the LLM backend is selected with `llm.client`. Change these keys to configure a run; explicitly supplied CLI flags override them.
+
+Benchmark environment seeds are fixed for a given base seed, environment, and difficulty. `--seeds` repeats each environment/difficulty pair with additional fixed seeds; the report includes per-seed scores and variability. `--held-out` selects maze, resource, text, CartPole, and multi-agent environments (excluding the default puzzle environment). Use `--baseline random` to compare against a seeded uniform-random policy on the same environment seeds, and `--output` to save the settings and measurements as JSON. For reproducibility with other policies, also configure their own random seeds or deterministic mode when supported.
 
 ## Docker
 

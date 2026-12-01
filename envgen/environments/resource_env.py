@@ -105,7 +105,10 @@ class ResourceEnvironment(Environment):
     def get_observation(self) -> Observation:
         """Get the current observation."""
         # Resource levels (normalized)
-        resource_levels = {rname: self.resources[rname] / self.max_resources for rname in self.resource_names}
+        resource_levels = {
+            rname: self.resources[rname] / self.max_resources
+            for rname in self.resource_names
+        }
 
         # Task info
         pending_tasks = [t for t in self.tasks if not t["completed"]]
@@ -115,7 +118,9 @@ class ResourceEnvironment(Environment):
                 {
                     "id": t["id"],
                     "reward": t["reward"],
-                    "can_afford": all(self.resources[r] >= req for r, req in t["requirements"].items()),
+                    "can_afford": all(
+                        self.resources[r] >= req for r, req in t["requirements"].items()
+                    ),
                 }
             )
 
@@ -197,7 +202,9 @@ class ResourceEnvironment(Environment):
             # Collection is stochastic
             if random.random() > self.scarcity:
                 amount = self.collection_rate * random.uniform(0.5, 1.5)
-                self.resources[rname] = min(self.resources[rname] + amount, self.max_resources)
+                self.resources[rname] = min(
+                    self.resources[rname] + amount, self.max_resources
+                )
                 self.total_collected += amount
                 reward += 0.05
             else:
@@ -221,7 +228,9 @@ class ResourceEnvironment(Environment):
         task = pending[idx]
 
         # Check if we can afford the task
-        can_afford = all(self.resources[r] >= req for r, req in task["requirements"].items())
+        can_afford = all(
+            self.resources[r] >= req for r, req in task["requirements"].items()
+        )
 
         if can_afford:
             # Consume resources

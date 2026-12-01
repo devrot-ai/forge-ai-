@@ -64,9 +64,16 @@ class SB3Agent(Agent):
             name: Optional agent name (defaults to 'sb3_<algorithm>').
             config: Optional configuration dict for SB3 hyperparameters.
         """
-        algo_lower = algorithm.lower().split("_")[-1] if "_" in algorithm.lower() else algorithm.lower()
+        algo_lower = (
+            algorithm.lower().split("_")[-1]
+            if "_" in algorithm.lower()
+            else algorithm.lower()
+        )
         if algo_lower not in self.ALGORITHMS:
-            raise ValueError(f"Unknown SB3 algorithm: {algorithm}. " f"Supported: {list(self.ALGORITHMS.keys())}")
+            raise ValueError(
+                f"Unknown SB3 algorithm: {algorithm}. "
+                f"Supported: {list(self.ALGORITHMS.keys())}"
+            )
 
         self.algorithm = algo_lower
         super().__init__(name or f"sb3_{algo_lower}", config)
@@ -83,7 +90,8 @@ class SB3Agent(Agent):
             import gymnasium
         except ImportError:
             raise ImportError(
-                "The 'gymnasium' package is required for SB3Agent. " "Install it with: pip install gymnasium"
+                "The 'gymnasium' package is required for SB3Agent. "
+                "Install it with: pip install gymnasium"
             )
 
         # SB3 hyperparameters
@@ -141,7 +149,9 @@ class SB3Agent(Agent):
 
         sorted_actions = sorted(available_actions, key=action_key)
         self._action_map = sorted_actions
-        self._reverse_action_map = {action_key(a): i for i, a in enumerate(sorted_actions)}
+        self._reverse_action_map = {
+            action_key(a): i for i, a in enumerate(sorted_actions)
+        }
         return sorted_actions
 
     def _get_action_index(self, action: Action) -> int:
@@ -153,7 +163,9 @@ class SB3Agent(Agent):
         Returns:
             The index of the action, or 0 if not found.
         """
-        params = json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        params = (
+            json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        )
         key = f"{action.action_type}:{params}"
         return self._reverse_action_map.get(key, 0)
 
@@ -245,7 +257,9 @@ class SB3Agent(Agent):
         elif self.algorithm == "dqn":
             # DQN-specific
             algo_config["train_freq"] = self.config.get("train_freq", 4)
-            algo_config["target_update_interval"] = self.config.get("target_update_interval", 1)
+            algo_config["target_update_interval"] = self.config.get(
+                "target_update_interval", 1
+            )
 
         self.model = algo_class(
             policy="MlpPolicy",
@@ -253,9 +267,14 @@ class SB3Agent(Agent):
             **algo_config,
         )
 
-        logger.info(f"SB3Agent model initialized: algorithm={self.algorithm}, " f"action_dim={action_dim}")
+        logger.info(
+            f"SB3Agent model initialized: algorithm={self.algorithm}, "
+            f"action_dim={action_dim}"
+        )
 
-    def select_action(self, observation: Observation, available_actions: List[Action]) -> Action:
+    def select_action(
+        self, observation: Observation, available_actions: List[Action]
+    ) -> Action:
         """Select an action using the SB3 model.
 
         If the model is not yet initialized, returns a random action.
@@ -305,7 +324,10 @@ class SB3Agent(Agent):
             Training metrics.
         """
         if not episodes:
-            return {"num_updates": self.update_count, "total_timesteps": self.total_timesteps}
+            return {
+                "num_updates": self.update_count,
+                "total_timesteps": self.total_timesteps,
+            }
 
         # Collect transitions
         transitions = []
@@ -314,7 +336,10 @@ class SB3Agent(Agent):
                 transitions.append(transition)
 
         if not transitions:
-            return {"num_updates": self.update_count, "total_timesteps": self.total_timesteps}
+            return {
+                "num_updates": self.update_count,
+                "total_timesteps": self.total_timesteps,
+            }
 
         # Build action map from first transition
         if not self._action_map:
@@ -415,7 +440,10 @@ class SB3Agent(Agent):
         }
 
         meta_path = path + ".json"
-        os.makedirs(os.path.dirname(meta_path) if os.path.dirname(meta_path) else ".", exist_ok=True)
+        os.makedirs(
+            os.path.dirname(meta_path) if os.path.dirname(meta_path) else ".",
+            exist_ok=True,
+        )
         with open(meta_path, "w") as f:
             json.dump(save_data, f, indent=2, default=str)
 

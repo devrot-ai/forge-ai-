@@ -219,7 +219,8 @@ class CurriculumManager:
         targeted_weak = [
             ss
             for ss in result.skill_scores
-            if ss.skill_name in current.skill_targets and ss.score < self.advance_threshold
+            if ss.skill_name in current.skill_targets
+            and ss.score < self.advance_threshold
         ]
         targeted_weak.sort(key=lambda ss: ss.score)
 
@@ -227,7 +228,8 @@ class CurriculumManager:
         other_weak = [
             ss
             for ss in result.skill_scores
-            if ss.skill_name not in current.skill_targets and ss.score < self.advance_threshold
+            if ss.skill_name not in current.skill_targets
+            and ss.score < self.advance_threshold
         ]
         other_weak.sort(key=lambda ss: ss.score)
 

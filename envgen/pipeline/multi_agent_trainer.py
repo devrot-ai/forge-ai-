@@ -24,11 +24,11 @@ from envgen.agents.base import Agent
 from envgen.environments.base import Environment, EnvironmentConfig
 from envgen.evaluators.base import Evaluator
 from envgen.utils.types import (
+    Action,
     DifficultyLevel,
     Episode,
     EvaluationResult,
     Observation,
-    Action,
     Transition,
 )
 
@@ -80,9 +80,7 @@ class MultiAgentPipeline:
             experiment_logger: Optional logger.
         """
         if len(agents) != num_agents:
-            raise ValueError(
-                f"Expected {num_agents} agents, got {len(agents)}"
-            )
+            raise ValueError(f"Expected {num_agents} agents, got {len(agents)}")
 
         self.num_agents = num_agents
         self.mode = mode
@@ -238,13 +236,15 @@ class MultiAgentPipeline:
 
         for i, agent in enumerate(self.agents):
             if not self.agent_episodes[i]:
-                eval_results.append({
-                    "agent_index": i,
-                    "agent_name": agent.name,
-                    "mean_reward": 0.0,
-                    "overall_score": 0.0,
-                    "skill_scores": {},
-                })
+                eval_results.append(
+                    {
+                        "agent_index": i,
+                        "agent_name": agent.name,
+                        "mean_reward": 0.0,
+                        "overall_score": 0.0,
+                        "skill_scores": {},
+                    }
+                )
                 continue
 
             episodes = self.agent_episodes[i][-10:]  # Last 10 episodes
@@ -255,7 +255,9 @@ class MultiAgentPipeline:
                 "agent_name": agent.name,
                 "mean_reward": eval_result.episode_stats.get("mean_reward", 0.0),
                 "overall_score": eval_result.overall_score,
-                "skill_scores": {s.skill_name: s.score for s in eval_result.skill_scores},
+                "skill_scores": {
+                    s.skill_name: s.score for s in eval_result.skill_scores
+                },
             }
             eval_results.append(result)
 
@@ -288,12 +290,16 @@ class MultiAgentPipeline:
             result = self.train_cycle(episodes_per_cycle)
 
             # Print cycle summary
-            print(f"\n  Cycle {result['cycle']}/{max_cycles} "
-                  f"(difficulty: {result['difficulty']})")
+            print(
+                f"\n  Cycle {result['cycle']}/{max_cycles} "
+                f"(difficulty: {result['difficulty']})"
+            )
             for agent_result in result["agent_results"]:
-                print(f"    Agent {agent_result['agent_index']} ({agent_result['agent_name']}): "
-                      f"score={agent_result['overall_score']:.3f}, "
-                      f"reward={agent_result['mean_reward']:.2f}")
+                print(
+                    f"    Agent {agent_result['agent_index']} ({agent_result['agent_name']}): "
+                    f"score={agent_result['overall_score']:.3f}, "
+                    f"reward={agent_result['mean_reward']:.2f}"
+                )
 
         return self.history
 
@@ -305,7 +311,7 @@ class MultiAgentPipeline:
         """
         stats = []
         for i, agent in enumerate(self.agents):
-            agent_stats = agent.get_stats() if hasattr(agent, 'get_stats') else {}
+            agent_stats = agent.get_stats() if hasattr(agent, "get_stats") else {}
             agent_stats["agent_index"] = i
             agent_stats["agent_name"] = agent.name
             agent_stats["episodes_trained"] = len(self.agent_episodes[i])
@@ -322,11 +328,12 @@ class MultiAgentPipeline:
             List of checkpoint file paths.
         """
         import os
+
         os.makedirs(checkpoint_dir, exist_ok=True)
 
         paths = []
         for i, agent in enumerate(self.agents):
-            if hasattr(agent, 'save'):
+            if hasattr(agent, "save"):
                 path = os.path.join(checkpoint_dir, f"agent_{i}.json")
                 agent.save(path)
                 paths.append(path)

@@ -244,7 +244,11 @@ class CartPoleEnvironment(Environment):
 
         lines = []
         # Pole
-        pole_row = " " * (cart_pos + pole_top - 2) + "/" if pole_top >= 0 else " " * (cart_pos + pole_top) + "/"
+        pole_row = (
+            " " * (cart_pos + pole_top - 2) + "/"
+            if pole_top >= 0
+            else " " * (cart_pos + pole_top) + "/"
+        )
         lines.append(pole_row)
         # Cart
         cart_row = " " * cart_pos + "[===]"
@@ -267,16 +271,28 @@ class CartPoleEnvironment(Environment):
 
         # Intermediate calculation for acceleration
         temp = (
-            force + self.pole_mass * self.pole_length * (self.pole_angular_velocity**2) * sin_theta
+            force
+            + self.pole_mass
+            * self.pole_length
+            * (self.pole_angular_velocity**2)
+            * sin_theta
         ) / self.total_mass
 
         # Angular acceleration
         pole_angle_acc = (self.gravity * sin_theta - cos_theta * temp) / (
-            self.pole_length * (4.0 / 3.0 - self.pole_mass * cos_theta**2 / self.total_mass)
+            self.pole_length
+            * (4.0 / 3.0 - self.pole_mass * cos_theta**2 / self.total_mass)
         )
 
         # Cart acceleration
-        cart_acc = temp - self.pole_mass * self.pole_length * pole_angle_acc * cos_theta / self.total_mass
+        cart_acc = (
+            temp
+            - self.pole_mass
+            * self.pole_length
+            * pole_angle_acc
+            * cos_theta
+            / self.total_mass
+        )
 
         # Update state using Euler integration
         self.cart_velocity += cart_acc * self.dt

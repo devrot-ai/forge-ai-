@@ -24,7 +24,9 @@ def main():
     # Train command
     subparsers.add_parser("train", help="Run training pipeline")
     # Benchmark command
-    subparsers.add_parser("benchmark", help="Run standardized benchmark")
+    subparsers.add_parser(
+        "benchmark", help="Run standardized benchmark", add_help=False
+    )
     # Hyperparameter search command
     subparsers.add_parser("hyperparam-search", help="Run hyperparameter grid search")
     # Dashboard command

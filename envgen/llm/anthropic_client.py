@@ -72,7 +72,9 @@ class AnthropicLLMClient:
                     )
                 self._client = anthropic.Anthropic(api_key=api_key)
             except ImportError as e:
-                raise RuntimeError("Anthropic package not installed. Install it with: pip install anthropic") from e
+                raise RuntimeError(
+                    "Anthropic package not installed. Install it with: pip install anthropic"
+                ) from e
         return self._client
 
     def generate(self, prompt: str, system_prompt: Optional[str] = None) -> str:
@@ -106,7 +108,9 @@ class AnthropicLLMClient:
         except Exception as e:
             raise RuntimeError(f"Anthropic API call failed: {e}") from e
 
-    def generate_json(self, prompt: str, system_prompt: Optional[str] = None) -> Dict[str, Any]:
+    def generate_json(
+        self, prompt: str, system_prompt: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Generate structured JSON using the Anthropic Messages API.
 
         Adds a system prompt instructing the model to return valid JSON,
@@ -146,7 +150,8 @@ class AnthropicLLMClient:
             return json.loads(text)
         except json.JSONDecodeError as e:
             raise RuntimeError(
-                f"Failed to parse JSON from Anthropic response. " f"Response: {text[:200]}... Error: {e}"
+                f"Failed to parse JSON from Anthropic response. "
+                f"Response: {text[:200]}... Error: {e}"
             ) from e
 
     @property

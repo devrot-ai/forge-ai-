@@ -21,7 +21,8 @@ class ConfigLoader:
             import yaml
         except ImportError:
             raise ImportError(
-                "The 'pyyaml' package is required for ConfigLoader. " "Install it with: pip install pyyaml"
+                "The 'pyyaml' package is required for ConfigLoader. "
+                "Install it with: pip install pyyaml"
             )
 
     def load(self, path: str) -> Dict[str, Any]:
@@ -50,7 +51,10 @@ class ConfigLoader:
         task = config.get("task", {})
         return {
             "description": task.get("description", "Default task"),
-            "skills": task.get("skills", ["navigation", "planning", "reasoning", "memory", "efficiency"]),
+            "skills": task.get(
+                "skills",
+                ["navigation", "planning", "reasoning", "memory", "efficiency"],
+            ),
         }
 
     def get_training_config(self, config: Dict[str, Any]) -> Dict[str, Any]:

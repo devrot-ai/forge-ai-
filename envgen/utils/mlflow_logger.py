@@ -60,7 +60,10 @@ class MLflowLogger:
             experiment_name: Name of the MLflow experiment
         """
         if not MLFLOW_AVAILABLE:
-            raise ImportError("MLflow is required for MLflowLogger. " "Install it with: pip install mlflow")
+            raise ImportError(
+                "MLflow is required for MLflowLogger. "
+                "Install it with: pip install mlflow"
+            )
 
         self.log_dir = log_dir
         self.run_name = run_name or datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -177,7 +180,9 @@ class MLflowLogger:
         self._file.flush()
         self._metrics.append(json_metric)
 
-    def log_summary(self, final_skill_scores: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+    def log_summary(
+        self, final_skill_scores: Optional[Dict[str, float]] = None
+    ) -> Dict[str, Any]:
         """Write a summary file and log final metrics to MLflow.
 
         Args:
@@ -206,7 +211,11 @@ class MLflowLogger:
             "total_time_seconds": round(elapsed, 2),
             "final_skill_scores": final_skill_scores or {},
             "aggregate": {
-                "mean_reward_across_cycles": (round(sum(all_rewards) / len(all_rewards), 4) if all_rewards else None),
+                "mean_reward_across_cycles": (
+                    round(sum(all_rewards) / len(all_rewards), 4)
+                    if all_rewards
+                    else None
+                ),
                 "best_cycle_reward": max(all_rewards) if all_rewards else None,
                 "worst_cycle_reward": min(all_rewards) if all_rewards else None,
             },

@@ -59,7 +59,9 @@ class AutoRewardDesigner:
         self.config = config or {}
         self.intrinsic_weight: float = self.config.get("intrinsic_weight", 0.5)
         self.method: str = self.config.get("method", "curiosity")
-        self.forward_model_hidden_size: int = self.config.get("forward_model_hidden_size", 64)
+        self.forward_model_hidden_size: int = self.config.get(
+            "forward_model_hidden_size", 64
+        )
         self.prediction_loss_coef: float = self.config.get("prediction_loss_coef", 1.0)
         self.count_decay: float = self.config.get("count_decay", 0.99)
         self.count_scale: float = self.config.get("count_scale", 1.0)
@@ -177,7 +179,9 @@ class AutoRewardDesigner:
             predicted_next = self.forward_model(obs_tensor)
 
             # Compute prediction error (intrinsic reward)
-            prediction_error = self.forward_criterion(predicted_next, next_obs_tensor).item()
+            prediction_error = self.forward_criterion(
+                predicted_next, next_obs_tensor
+            ).item()
 
             # Update forward model
             self.forward_optimizer.zero_grad()
@@ -197,7 +201,9 @@ class AutoRewardDesigner:
             next_obs_tensor = torch.FloatTensor(next_obs_array).unsqueeze(0)
 
             predicted_next = self.forward_model(obs_tensor)
-            prediction_error = self.forward_criterion(predicted_next, next_obs_tensor).item()
+            prediction_error = self.forward_criterion(
+                predicted_next, next_obs_tensor
+            ).item()
 
             self.forward_optimizer.zero_grad()
             prediction_error.backward()
@@ -263,7 +269,9 @@ class AutoRewardDesigner:
             logger.warning(f"Unknown ARD method: {self.method}, returning 0")
             return 0.0
 
-    def compute_total_reward(self, extrinsic_reward: float, obs: Any, next_obs: Any) -> float:
+    def compute_total_reward(
+        self, extrinsic_reward: float, obs: Any, next_obs: Any
+    ) -> float:
         """Compute the total reward combining extrinsic and intrinsic components.
 
         Args:
@@ -306,10 +314,14 @@ class AutoRewardDesigner:
     def get_stats(self) -> Dict[str, Any]:
         """Return statistics about intrinsic reward computation."""
         avg_intrinsic = (
-            self.total_intrinsic_reward / self.step_count if self.step_count > 0 else 0.0
+            self.total_intrinsic_reward / self.step_count
+            if self.step_count > 0
+            else 0.0
         )
         avg_extrinsic = (
-            self.total_extrinsic_reward / self.step_count if self.step_count > 0 else 0.0
+            self.total_extrinsic_reward / self.step_count
+            if self.step_count > 0
+            else 0.0
         )
         return {
             "method": self.method,

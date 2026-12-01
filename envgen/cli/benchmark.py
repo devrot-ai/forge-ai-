@@ -45,7 +45,13 @@ def benchmark(args: argparse.Namespace) -> None:
     # Parse environment types
     env_types: Optional[List[str]] = None
     if args.env_types:
-        env_types = args.env_types.split(",")
+        env_types = [
+            env_type.strip()
+            for env_type in args.env_types.split(",")
+            if env_type.strip()
+        ]
+        if not env_types:
+            env_types = None
 
     # Parse difficulties
     difficulties: Optional[List[DifficultyLevel]] = None
@@ -56,10 +62,17 @@ def benchmark(args: argparse.Namespace) -> None:
             "hard": DifficultyLevel.HARD,
             "expert": DifficultyLevel.EXPERT,
         }
-        difficulties = [diff_map.get(d.strip(), DifficultyLevel.EASY) for d in args.difficulties.split(",")]
+        difficulties = [
+            diff_map.get(d.strip(), DifficultyLevel.EASY)
+            for d in args.difficulties.split(",")
+        ]
 
     # Run benchmark
-    from envgen.benchmark.runner import BenchmarkRunner
+    from envgen.benchmark.runner import BenchmarkRunner, RandomBaselineAgent
+
+    baseline_agent = (
+        RandomBaselineAgent(seed=args.seed) if args.baseline == "random" else None
+    )
 
     runner = BenchmarkRunner(
         agent=agent,
@@ -67,16 +80,34 @@ def benchmark(args: argparse.Namespace) -> None:
         env_types=env_types,
         difficulties=difficulties,
         seed=args.seed,
+        num_seeds=args.seeds,
+        baseline_agent=baseline_agent,
+        held_out=args.held_out,
     )
 
-    print(f"Running benchmark: {agent.agent_id}")
-    print(f"  Episodes per env: {args.episodes}")
-    print(f"  Environment types: {env_types or 'all'}")
-    print(f"  Difficulties: {difficulties or 'easy, medium, hard'}")
+    print(f"Running benchmark: {agent.name} ({agent.agent_id})")
+    print(f"  Episodes per seed and env: {args.episodes}")
+    print(f"  Seeds per env: {args.seeds}")
+    environment_label = (
+        "held-out suite"
+        if args.held_out and env_types is None
+        else ", ".join(env_types) if env_types else "all"
+    )
+    print(f"  Environment types: {environment_label}")
+    difficulty_label = (
+        ", ".join(difficulty.value for difficulty in difficulties)
+        if difficulties
+        else "easy, medium, hard"
+    )
+    print(f"  Difficulties: {difficulty_label}")
+    print(f"  Baseline: {baseline_agent.name if baseline_agent else 'none'}")
     print()
 
-    results = runner.run()
+    runner.run()
     runner.print_summary()
+    if args.output:
+        output_path = runner.save_results(args.output)
+        print(f"  Results saved to: {output_path}")
 
     overall = runner.get_overall_score()
     print(f"\nBenchmark complete! Overall score: {overall:.3f}")
@@ -101,8 +132,20 @@ def main():
     bench_parser.add_argument(
         "--agent",
         "-a",
-        default="ppo",
-        choices=["ppo", "ppo_torch", "grpo", "grpo_torch", "sb3_ppo", "sb3_sac", "sb3_a2c", "sb3_dqn"],
+        default=None,
+        choices=[
+            "ppo",
+            "ppo_torch",
+            "grpo",
+            "grpo_torch",
+            "sb3_ppo",
+            "sb3_sac",
+            "sb3_a2c",
+            "sb3_dqn",
+            "rnn",
+            "transformer",
+            "nn",
+        ],
         help="Agent type to benchmark",
     )
     bench_parser.add_argument(
@@ -110,7 +153,7 @@ def main():
         "-e",
         type=int,
         default=10,
-        help="Episodes per environment (default: 10)",
+        help="Episodes per seed and environment (default: 10)",
     )
     bench_parser.add_argument(
         "--env-types",
@@ -127,6 +170,28 @@ def main():
         type=int,
         default=42,
         help="Random seed for reproducibility (default: 42)",
+    )
+    bench_parser.add_argument(
+        "--seeds",
+        type=int,
+        default=1,
+        help="Number of deterministic environment seeds per environment (default: 1)",
+    )
+    bench_parser.add_argument(
+        "--baseline",
+        choices=["random"],
+        default=None,
+        help="Optional baseline policy to compare on the same environment seeds",
+    )
+    bench_parser.add_argument(
+        "--held-out",
+        action="store_true",
+        help="Use the cross-environment suite excluding the default puzzle environment",
+    )
+    bench_parser.add_argument(
+        "--output",
+        default=None,
+        help="Optional JSON path for saving settings and benchmark results",
     )
     bench_parser.add_argument(
         "--verbose",

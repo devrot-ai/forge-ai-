@@ -101,7 +101,9 @@ class HyperparameterSearch:
         """
         self.agent_type = agent_type
         self.env_type = env_type
-        self.param_grid = param_grid or DEFAULT_PARAM_GRIDS.get(agent_type, {"learning_rate": [0.01, 0.1]})
+        self.param_grid = param_grid or DEFAULT_PARAM_GRIDS.get(
+            agent_type, {"learning_rate": [0.01, 0.1]}
+        )
         self.episodes = episodes
         self.difficulty = difficulty
         self.seed = seed
@@ -149,7 +151,9 @@ class HyperparameterSearch:
 
             # Evaluate
             eval_result = self._evaluator.evaluate(episodes_list, self.agent_type)
-            mean_reward = sum(ep.total_reward for ep in episodes_list) / max(1, len(episodes_list))
+            mean_reward = sum(ep.total_reward for ep in episodes_list) / max(
+                1, len(episodes_list)
+            )
 
             skill_dict = {ss.skill_name: ss.score for ss in eval_result.skill_scores}
 
@@ -158,7 +162,9 @@ class HyperparameterSearch:
                 "mean_reward": mean_reward,
                 "skill_scores": skill_dict,
                 "weak_skills": [ss.skill_name for ss in eval_result.get_weak_skills()],
-                "strong_skills": [ss.skill_name for ss in eval_result.get_strong_skills()],
+                "strong_skills": [
+                    ss.skill_name for ss in eval_result.get_strong_skills()
+                ],
                 "episodes_trained": len(episodes_list),
                 "time_seconds": elapsed,
                 "rank": 0,  # Filled in after sorting
@@ -237,7 +243,9 @@ class HyperparameterSearch:
             Configured environment instance.
         """
         if self._env_factory:
-            return self._env_factory(self.env_type, self.difficulty, self.seed + seed_offset)
+            return self._env_factory(
+                self.env_type, self.difficulty, self.seed + seed_offset
+            )
 
         seed = self.seed + seed_offset
         params = {"seed": seed}

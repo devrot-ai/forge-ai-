@@ -283,7 +283,9 @@ class TextTaskEnvironment(Environment):
         """Generate a logical deduction puzzle."""
         if complexity < 0.4:
             # Simple if-then
-            self.current_question = "If all cats are mammals and Fluffy is a cat, then Fluffy is a:"
+            self.current_question = (
+                "If all cats are mammals and Fluffy is a cat, then Fluffy is a:"
+            )
             self.current_answer = "mammal"
             self.current_choices = ["mammal", "reptile", "bird", "fish"]
         elif complexity < 0.7:
@@ -295,7 +297,12 @@ class TextTaskEnvironment(Environment):
             # Multi-step logic
             self.current_question = "If P implies Q, Q implies R, and P is true, then:"
             self.current_answer = "R is true"
-            self.current_choices = ["R is true", "R is false", "Q is false", "Cannot determine"]
+            self.current_choices = [
+                "R is true",
+                "R is false",
+                "Q is false",
+                "Cannot determine",
+            ]
 
     def _generate_pattern(self, complexity: float) -> None:
         """Generate a pattern recognition puzzle."""
@@ -407,12 +414,16 @@ class TextTaskEnvironment(Environment):
 
     def _generate_hint(self) -> str:
         """Generate a hint for the current puzzle."""
-        if "arithmetic" in self.current_question.lower() or "what is" in self.current_question.lower():
+        if (
+            "arithmetic" in self.current_question.lower()
+            or "what is" in self.current_question.lower()
+        ):
             return "Try breaking the problem into smaller steps."
         elif "comes next" in self.current_question.lower():
             return "Look at the difference between consecutive terms."
         elif "if" in self.current_question.lower() and (
-            "then" in self.current_question.lower() or "true" in self.current_question.lower()
+            "then" in self.current_question.lower()
+            or "true" in self.current_question.lower()
         ):
             return "Follow the logical chain step by step."
         else:

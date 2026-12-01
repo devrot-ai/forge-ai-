@@ -33,7 +33,9 @@ class PPOAgent(Agent):
     making it suitable for the self-improving pipeline.
     """
 
-    def __init__(self, name: str = "ppo_agent", config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, name: str = "ppo_agent", config: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(name, config)
 
         # Learning parameters
@@ -57,7 +59,9 @@ class PPOAgent(Agent):
         self.update_count: int = 0
         self.total_reward_history: List[float] = []
 
-    def select_action(self, observation: Observation, available_actions: List[Action]) -> Action:
+    def select_action(
+        self, observation: Observation, available_actions: List[Action]
+    ) -> Action:
         """Select an action using epsilon-greedy policy."""
         state_key = self._hash_state(observation.state)
 
@@ -178,7 +182,9 @@ class PPOAgent(Agent):
         # Backward pass
         for i in range(len(episode.transitions) - 1, -1, -1):
             transition = episode.transitions[i]
-            discounted_return = transition.reward + self.discount_factor * discounted_return
+            discounted_return = (
+                transition.reward + self.discount_factor * discounted_return
+            )
             returns.insert(0, discounted_return)
 
         return returns

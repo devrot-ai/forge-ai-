@@ -53,7 +53,9 @@ class DashboardServer:
             host: Host address to bind to
         """
         if Flask is None:
-            raise ImportError("Flask is required for the dashboard. Install it with: pip install flask")
+            raise ImportError(
+                "Flask is required for the dashboard. Install it with: pip install flask"
+            )
 
         self.log_dir = log_dir
         self.port = port
@@ -69,7 +71,9 @@ class DashboardServer:
         self.app.add_url_rule("/", "index", self._index)
         self.app.add_url_rule("/api/runs", "api_runs", self._api_runs)
         self.app.add_url_rule("/api/run/<run_name>", "api_run", self._api_run)
-        self.app.add_url_rule("/api/run/<run_name>/metrics", "api_metrics", self._api_metrics)
+        self.app.add_url_rule(
+            "/api/run/<run_name>/metrics", "api_metrics", self._api_metrics
+        )
         self.app.add_url_rule("/api/compare", "api_compare", self._api_compare)
 
     def _index(self) -> str:
@@ -100,7 +104,10 @@ class DashboardServer:
         """API endpoint: Compare multiple runs."""
         run_names = request.args.getlist("runs")
         if not run_names:
-            return jsonify({"error": "No runs specified. Use ?runs=run1&runs=run2"}), 400
+            return (
+                jsonify({"error": "No runs specified. Use ?runs=run1&runs=run2"}),
+                400,
+            )
 
         comparison = []
         for run_name in run_names:
@@ -140,7 +147,9 @@ class DashboardServer:
                     "total_cycles": summary.get("total_cycles", 0),
                     "total_time_seconds": summary.get("total_time_seconds", 0),
                     "final_skill_scores": summary.get("final_skill_scores", {}),
-                    "mean_reward": summary.get("aggregate", {}).get("mean_reward_across_cycles"),
+                    "mean_reward": summary.get("aggregate", {}).get(
+                        "mean_reward_across_cycles"
+                    ),
                 }
             )
 

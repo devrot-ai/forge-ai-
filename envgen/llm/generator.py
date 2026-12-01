@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 
@@ -34,7 +35,9 @@ class LLMClient(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def generate_json(self, prompt: str, system_prompt: Optional[str] = None) -> Dict[str, Any]:
+    def generate_json(
+        self, prompt: str, system_prompt: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Generate a JSON response from the LLM.
 
         Args:
@@ -64,7 +67,9 @@ class MockLLMClient(LLMClient):
         logger.info(f"MockLLM call #{self._call_count}: {prompt[:100]}...")
         return json.dumps(self._generate_response(prompt))
 
-    def generate_json(self, prompt: str, system_prompt: Optional[str] = None) -> Dict[str, Any]:
+    def generate_json(
+        self, prompt: str, system_prompt: Optional[str] = None
+    ) -> Dict[str, Any]:
         self._call_count += 1
         logger.info(f"MockLLM JSON call #{self._call_count}: {prompt[:100]}...")
         return self._generate_response(prompt)
@@ -74,7 +79,10 @@ class MockLLMClient(LLMClient):
         prompt_lower = prompt.lower()
 
         # Detect if this is an adaptation request (contains evaluation feedback)
-        is_adaptation = any(kw in prompt_lower for kw in ["weak", "improve", "feedback", "performance", "score"])
+        is_adaptation = any(
+            kw in prompt_lower
+            for kw in ["weak", "improve", "feedback", "performance", "score"]
+        )
 
         if is_adaptation:
             return self._generate_adaptation(prompt)
@@ -105,7 +113,7 @@ class MockLLMClient(LLMClient):
                 "difficulty": difficulty.value,
                 "parameters": {
                     "skill_focus": skill,
-                    "complexity": (i + 1) * 0.2,
+                    "complexity": min(1.0, (i + 1) * 0.2),
                     "noise_level": 0.1 * (i + 1),
                 },
                 "target_skills": [skill],
@@ -228,10 +236,18 @@ class EnvironmentGenerator:
         Returns:
             List of environment configurations.
         """
-        prompt = self._build_initial_prompt(task_description, skills, difficulty, num_environments)
+        prompt = self._build_initial_prompt(
+            task_description, skills, difficulty, num_environments
+        )
         response = self.llm_client.generate_json(prompt)
 
         configs = self._parse_response(response)
+        used_fallback = not configs
+        if used_fallback:
+            logger.warning(
+                "LLM returned no valid environments; using deterministic fallback configs"
+            )
+            configs = self._build_fallback_configs(skills, difficulty, num_environments)
         self.generated_configs = configs
 
         self.generation_history.append(
@@ -240,6 +256,7 @@ class EnvironmentGenerator:
                 "task": task_description,
                 "skills": skills,
                 "num_generated": len(configs),
+                "used_fallback": used_fallback,
                 "response": response,
             }
         )
@@ -263,13 +280,24 @@ class EnvironmentGenerator:
         Returns:
             Updated environment configurations.
         """
-        prompt = self._build_adaptation_prompt(evaluation_result, current_configs, task_description)
+        prompt = self._build_adaptation_prompt(
+            evaluation_result, current_configs, task_description
+        )
         response = self.llm_client.generate_json(prompt)
 
         new_configs = self._parse_response(response)
 
         # Merge with existing configs, keeping successful ones
-        merged = self._merge_configs(current_configs, new_configs, evaluation_result)
+        used_fallback = not new_configs
+        if used_fallback:
+            logger.warning(
+                "LLM returned no valid adapted environments; keeping current configs"
+            )
+            merged = list(current_configs)
+        else:
+            merged = self._merge_configs(
+                current_configs, new_configs, evaluation_result
+            )
         self.generated_configs = merged
 
         self.generation_history.append(
@@ -277,10 +305,14 @@ class EnvironmentGenerator:
                 "type": "adaptation",
                 "evaluation_summary": {
                     "overall_score": evaluation_result.overall_score,
-                    "weak_skills": [f"{ss.skill_name}:{ss.score:.2f}" for ss in evaluation_result.get_weak_skills()],
+                    "weak_skills": [
+                        f"{ss.skill_name}:{ss.score:.2f}"
+                        for ss in evaluation_result.get_weak_skills()
+                    ],
                 },
                 "num_generated": len(new_configs),
                 "num_merged": len(merged),
+                "used_fallback": used_fallback,
                 "response": response,
             }
         )
@@ -316,11 +348,18 @@ class EnvironmentGenerator:
         weak = result.get_weak_skills()
         strong = result.get_strong_skills()
 
-        weak_str = "\n".join(f"  - {ss.skill_name}: {ss.score:.2f} (raw: {ss.raw_value:.2f})" for ss in weak)
-        strong_str = "\n".join(f"  - {ss.skill_name}: {ss.score:.2f} (raw: {ss.raw_value:.2f})" for ss in strong)
+        weak_str = "\n".join(
+            f"  - {ss.skill_name}: {ss.score:.2f} (raw: {ss.raw_value:.2f})"
+            for ss in weak
+        )
+        strong_str = "\n".join(
+            f"  - {ss.skill_name}: {ss.score:.2f} (raw: {ss.raw_value:.2f})"
+            for ss in strong
+        )
 
         current_envs = "\n".join(
-            f"  - {c.name} (difficulty: {c.difficulty.value}, skills: {c.target_skills})" for c in configs
+            f"  - {c.name} (difficulty: {c.difficulty.value}, skills: {c.target_skills})"
+            for c in configs
         )
 
         return (
@@ -339,20 +378,147 @@ class EnvironmentGenerator:
             f"Return a JSON object with an 'environments' array."
         )
 
-    def _parse_response(self, response: Dict[str, Any]) -> List[EnvironmentConfig]:
+    def _parse_response(self, response: Any) -> List[EnvironmentConfig]:
         """Parse LLM response into EnvironmentConfig objects."""
         configs = []
-        env_data = response.get("environments", [])
+        if not isinstance(response, dict):
+            logger.warning("Failed to parse environment response: expected an object")
+            return configs
 
-        for item in env_data:
+        env_data = response.get("environments", [])
+        if not isinstance(env_data, list):
+            logger.warning(
+                "Failed to parse environment response: 'environments' must be a list"
+            )
+            return configs
+
+        for index, item in enumerate(env_data):
             try:
+                self._validate_environment_data(item)
                 config = EnvironmentConfig.from_dict(item)
                 configs.append(config)
-            except (KeyError, ValueError) as e:
-                logger.warning(f"Failed to parse environment config: {e}")
+            except (KeyError, TypeError, ValueError) as e:
+                logger.warning(
+                    f"Failed to parse environment config at index {index}: {e}"
+                )
                 continue
 
         return configs
+
+    @staticmethod
+    def _validate_environment_data(data: Any) -> None:
+        """Validate fields that are shared by generated environment configs."""
+        if not isinstance(data, dict):
+            raise TypeError("each environment config must be an object")
+
+        for field in ("name", "description"):
+            value = data.get(field)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"'{field}' must be a non-empty string")
+
+        difficulty = data.get("difficulty", DifficultyLevel.EASY)
+        if isinstance(difficulty, str):
+            DifficultyLevel(difficulty)
+        elif not isinstance(difficulty, DifficultyLevel):
+            raise TypeError("'difficulty' must be a valid difficulty string")
+
+        parameters = data.get("parameters", {})
+        if not isinstance(parameters, dict):
+            raise TypeError("'parameters' must be an object")
+
+        for field in ("grid_size", "num_items", "num_obstacles"):
+            if field not in parameters:
+                continue
+            value = parameters[field]
+            minimum = 2 if field == "grid_size" else 0
+            if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+                raise ValueError(f"parameter '{field}' must be an integer >= {minimum}")
+
+        for field in ("complexity", "noise_level", "hint_frequency"):
+            if field not in parameters:
+                continue
+            value = parameters[field]
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0.0 <= value <= 1.0
+            ):
+                raise ValueError(
+                    f"parameter '{field}' must be a finite number in [0, 1]"
+                )
+
+        if "skill_focus" in parameters:
+            skill_focus = parameters["skill_focus"]
+            if not isinstance(skill_focus, str) or not skill_focus.strip():
+                raise ValueError("parameter 'skill_focus' must be a non-empty string")
+        if "scaffolding" in parameters and not isinstance(
+            parameters["scaffolding"], bool
+        ):
+            raise TypeError("parameter 'scaffolding' must be a boolean")
+
+        target_skills = data.get("target_skills", [])
+        if not isinstance(target_skills, list) or any(
+            not isinstance(skill, str) or not skill.strip() for skill in target_skills
+        ):
+            raise TypeError("'target_skills' must be a list of non-empty strings")
+
+        max_steps = data.get("max_steps", 100)
+        if (
+            isinstance(max_steps, bool)
+            or not isinstance(max_steps, int)
+            or max_steps <= 0
+        ):
+            raise ValueError("'max_steps' must be a positive integer")
+
+        reward_scale = data.get("reward_scale", 1.0)
+        if (
+            isinstance(reward_scale, bool)
+            or not isinstance(reward_scale, (int, float))
+            or not math.isfinite(reward_scale)
+            or reward_scale <= 0
+        ):
+            raise ValueError("'reward_scale' must be a finite positive number")
+
+        seed = data.get("seed")
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            raise TypeError("'seed' must be an integer or null")
+
+        metadata = data.get("metadata", {})
+        if not isinstance(metadata, dict):
+            raise TypeError("'metadata' must be an object")
+
+    @staticmethod
+    def _build_fallback_configs(
+        skills: List[str],
+        difficulty: DifficultyLevel,
+        num_environments: int,
+    ) -> List[EnvironmentConfig]:
+        """Build simple deterministic configs when generation yields no valid entries."""
+        fallback_skills = [
+            skill.strip()
+            for skill in skills
+            if isinstance(skill, str) and skill.strip()
+        ]
+        if not fallback_skills:
+            fallback_skills = ["general_task"]
+
+        return [
+            EnvironmentConfig(
+                name=f"fallback_training_{index}",
+                description=f"Fallback environment for training {skill}",
+                difficulty=difficulty,
+                parameters={
+                    "skill_focus": skill,
+                    "grid_size": 5,
+                    "num_items": 3,
+                    "num_obstacles": 2,
+                },
+                target_skills=[skill],
+            )
+            for index in range(num_environments)
+            for skill in [fallback_skills[index % len(fallback_skills)]]
+        ]
 
     def _merge_configs(
         self,

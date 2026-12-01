@@ -36,7 +36,9 @@ class PPOAgentTorch(Agent):
     Generalized Advantage Estimation (GAE) for advantage computation.
     """
 
-    def __init__(self, name: str = "ppo_torch", config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, name: str = "ppo_torch", config: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(name, config)
 
         try:
@@ -44,7 +46,8 @@ class PPOAgentTorch(Agent):
             import torch
         except ImportError:
             raise ImportError(
-                "The 'torch' package is required for PPOAgentTorch. " "Install it with: pip install torch"
+                "The 'torch' package is required for PPOAgentTorch. "
+                "Install it with: pip install torch"
             )
 
         # PPO hyperparameters
@@ -71,10 +74,14 @@ class PPOAgentTorch(Agent):
         self.scaler: Optional[Any] = None
         if self.use_amp:
             try:
-                self.scaler = torch.amp.GradScaler('cuda' if torch.cuda.is_available() else None)
+                self.scaler = torch.amp.GradScaler(
+                    "cuda" if torch.cuda.is_available() else None
+                )
             except (AttributeError, Exception):
                 # Fallback for older PyTorch versions
-                self.scaler = torch.cuda.amp.GradScaler(enabled=torch.cuda.is_available())
+                self.scaler = torch.cuda.amp.GradScaler(
+                    enabled=torch.cuda.is_available()
+                )
 
         # Observation/action dimensions (set after first observation)
         self.obs_dim: Optional[int] = None
@@ -115,7 +122,9 @@ class PPOAgentTorch(Agent):
         self.value_net = nn.Sequential(*value_layers)
 
         # Optimizer
-        all_params = list(self.policy_net.parameters()) + list(self.value_net.parameters())
+        all_params = list(self.policy_net.parameters()) + list(
+            self.value_net.parameters()
+        )
         self.optimizer = torch.optim.Adam(all_params, lr=self.learning_rate)
 
         logger.info(
@@ -191,21 +200,29 @@ class PPOAgentTorch(Agent):
     def _encode_action(self, action: Action, available_actions: List[Action]) -> int:
         """Encode an action as an index into available actions."""
         action_type = action.action_type
-        action_params = json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        action_params = (
+            json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        )
 
         for i, avail in enumerate(available_actions):
             avail_type = avail.action_type
-            avail_params = json.dumps(avail.parameters, sort_keys=True) if avail.parameters else ""
+            avail_params = (
+                json.dumps(avail.parameters, sort_keys=True) if avail.parameters else ""
+            )
             if avail_type == action_type and avail_params == action_params:
                 return i
         return 0  # Default to first action if not found
 
-    def _decode_action(self, action_idx: int, available_actions: List[Action]) -> Action:
+    def _decode_action(
+        self, action_idx: int, available_actions: List[Action]
+    ) -> Action:
         """Decode an action index back to an Action object."""
         idx = min(max(action_idx, 0), len(available_actions) - 1)
         return available_actions[idx]
 
-    def select_action(self, observation: Observation, available_actions: List[Action]) -> Action:
+    def select_action(
+        self, observation: Observation, available_actions: List[Action]
+    ) -> Action:
         """Select an action using the policy network with epsilon-greedy exploration."""
         import torch
 
@@ -272,7 +289,9 @@ class PPOAgentTorch(Agent):
             [
                 {
                     "obs": self._flatten_observation(t.observation),
-                    "action": self._encode_action(t.action, self._reconstruct_actions(t)),
+                    "action": self._encode_action(
+                        t.action, self._reconstruct_actions(t)
+                    ),
                     "reward": t.reward,
                     "done": t.done,
                 }
@@ -313,8 +332,15 @@ class PPOAgentTorch(Agent):
             else:
                 next_value = values[t + 1]
 
-            delta = reward_tensor[t] + self.discount_factor * next_value * (1 - done_tensor[t]) - values[t]
-            gae = delta + self.discount_factor * self.gae_lambda * (1 - done_tensor[t]) * gae
+            delta = (
+                reward_tensor[t]
+                + self.discount_factor * next_value * (1 - done_tensor[t])
+                - values[t]
+            )
+            gae = (
+                delta
+                + self.discount_factor * self.gae_lambda * (1 - done_tensor[t]) * gae
+            )
             advantages[t] = gae
 
         # Normalize advantages
@@ -329,7 +355,10 @@ class PPOAgentTorch(Agent):
         for epoch in range(self.ppo_epochs):
             # Current policy probabilities (with AMP if enabled)
             if self.use_amp and self.scaler is not None:
-                with torch.amp.autocast('cuda' if torch.cuda.is_available() else None, enabled=torch.cuda.is_available()):
+                with torch.amp.autocast(
+                    "cuda" if torch.cuda.is_available() else None,
+                    enabled=torch.cuda.is_available(),
+                ):
                     logits = self.policy_net(obs_tensor)
                     probs = torch.softmax(logits, dim=-1)
                     log_probs = torch.log_softmax(logits, dim=-1)
@@ -339,7 +368,9 @@ class PPOAgentTorch(Agent):
                 log_probs = torch.log_softmax(logits, dim=-1)
 
             # Probability of taken actions
-            action_log_probs = log_probs.gather(1, action_tensor.unsqueeze(1)).squeeze(1)
+            action_log_probs = log_probs.gather(1, action_tensor.unsqueeze(1)).squeeze(
+                1
+            )
             action_probs = probs.gather(1, action_tensor.unsqueeze(1)).squeeze(1)
 
             # Old policy ratio
@@ -350,12 +381,18 @@ class PPOAgentTorch(Agent):
 
             # Clipped surrogate objective
             surr1 = ratio * advantages
-            surr2 = torch.clamp(ratio, 1 - self.clip_epsilon, 1 + self.clip_epsilon) * advantages
+            surr2 = (
+                torch.clamp(ratio, 1 - self.clip_epsilon, 1 + self.clip_epsilon)
+                * advantages
+            )
             policy_loss = -torch.min(surr1, surr2).mean()
 
             # Value loss (with AMP if enabled)
             if self.use_amp and self.scaler is not None:
-                with torch.amp.autocast('cuda' if torch.cuda.is_available() else None, enabled=torch.cuda.is_available()):
+                with torch.amp.autocast(
+                    "cuda" if torch.cuda.is_available() else None,
+                    enabled=torch.cuda.is_available(),
+                ):
                     current_values = self.value_net(obs_tensor).squeeze(-1)
             else:
                 current_values = self.value_net(obs_tensor).squeeze(-1)
@@ -374,7 +411,8 @@ class PPOAgentTorch(Agent):
                 self.scaler.scale(loss).backward()
                 self.scaler.unscale_(self.optimizer)
                 torch.nn.utils.clip_grad_norm_(
-                    list(self.policy_net.parameters()) + list(self.value_net.parameters()),
+                    list(self.policy_net.parameters())
+                    + list(self.value_net.parameters()),
                     self.max_grad_norm,
                 )
                 self.scaler.step(self.optimizer)
@@ -382,7 +420,8 @@ class PPOAgentTorch(Agent):
             else:
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(
-                    list(self.policy_net.parameters()) + list(self.value_net.parameters()),
+                    list(self.policy_net.parameters())
+                    + list(self.value_net.parameters()),
                     self.max_grad_norm,
                 )
                 self.optimizer.step()
@@ -449,7 +488,9 @@ class PPOAgentTorch(Agent):
             save_data["value_state_dict"] = self.value_net.state_dict()
 
         # Save to path
-        os.makedirs(os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True)
+        os.makedirs(
+            os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True
+        )
 
         # Save network weights separately (for torch.load compatibility)
         weights_path = path + ".pt"
@@ -457,7 +498,11 @@ class PPOAgentTorch(Agent):
 
         # Save metadata as JSON
         meta_path = path + ".json"
-        meta_save = {k: v for k, v in save_data.items() if k not in ("policy_state_dict", "value_state_dict")}
+        meta_save = {
+            k: v
+            for k, v in save_data.items()
+            if k not in ("policy_state_dict", "value_state_dict")
+        }
         with open(meta_path, "w") as f:
             json.dump(meta_save, f, indent=2, default=str)
 

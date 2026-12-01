@@ -20,7 +20,9 @@ class Evaluator(abc.ABC):
         - get_skill_names(): Return the skills this evaluator measures
     """
 
-    def __init__(self, name: str = "evaluator", config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, name: str = "evaluator", config: Optional[Dict[str, Any]] = None
+    ):
         self.name = name
         self.config = config or {}
 

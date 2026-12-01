@@ -14,7 +14,9 @@ from typing import Optional
 from envgen.utils.types import DifficultyLevel
 
 
-def create_parser(parser: Optional[argparse.ArgumentParser] = None) -> argparse.ArgumentParser:
+def create_parser(
+    parser: Optional[argparse.ArgumentParser] = None,
+) -> argparse.ArgumentParser:
     """Create argument parser for optimize-rewards command."""
     if parser is None:
         parser = argparse.ArgumentParser(
@@ -75,7 +77,7 @@ def run(args=None) -> None:
     parser = create_parser()
     parsed = parser.parse_args(args)
 
-    from envgen.benchmark.reward_optimizer import RewardOptimizer, DEFAULT_REWARD_GRIDS
+    from envgen.benchmark.reward_optimizer import DEFAULT_REWARD_GRIDS, RewardOptimizer
 
     difficulty = DifficultyLevel(parsed.difficulty)
     reward_grid = DEFAULT_REWARD_GRIDS.get(parsed.grid, DEFAULT_REWARD_GRIDS["simple"])

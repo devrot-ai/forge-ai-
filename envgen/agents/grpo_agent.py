@@ -36,7 +36,9 @@ class GRPOAgent(Agent):
     training pipeline. For neural network support, see PPOAgentTorch.
     """
 
-    def __init__(self, name: str = "grpo_agent", config: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, name: str = "grpo_agent", config: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(name, config)
 
         # GRPO parameters
@@ -82,10 +84,14 @@ class GRPOAgent(Agent):
 
     def _hash_action(self, action: Action) -> str:
         """Create a hashable key from the action."""
-        params_str = json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        params_str = (
+            json.dumps(action.parameters, sort_keys=True) if action.parameters else ""
+        )
         return f"{action.action_type}:{params_str}"
 
-    def select_action(self, observation: Observation, available_actions: List[Action]) -> Action:
+    def select_action(
+        self, observation: Observation, available_actions: List[Action]
+    ) -> Action:
         """Select an action using softmax policy with temperature scaling."""
         state_key = self._hash_state(observation.state)
 
@@ -156,11 +162,15 @@ class GRPOAgent(Agent):
 
                 # Compute TD target
                 next_value = self.value_function.get(next_state_key, 0.0)
-                td_target = transition.reward + self.discount_factor * next_value * (1 - transition.done)
+                td_target = transition.reward + self.discount_factor * next_value * (
+                    1 - transition.done
+                )
 
                 if state_key not in state_groups:
                     state_groups[state_key] = []
-                state_groups[state_key].append((action_key, td_target, transition.reward, transition.done))
+                state_groups[state_key].append(
+                    (action_key, td_target, transition.reward, transition.done)
+                )
 
         # GRPO update: for each state, form groups and compute relative advantages
         total_loss = 0.0
@@ -177,7 +187,10 @@ class GRPOAgent(Agent):
                 # Compute group mean return
                 group_returns = [td for _, td, _, _ in group]
                 group_mean = sum(group_returns) / len(group_returns)
-                group_std = (sum((r - group_mean) ** 2 for r in group_returns) / len(group_returns)) ** 0.5
+                group_std = (
+                    sum((r - group_mean) ** 2 for r in group_returns)
+                    / len(group_returns)
+                ) ** 0.5
 
                 # Compute relative advantages
                 for action_key, td_target, reward, done in group:
@@ -208,7 +221,8 @@ class GRPOAgent(Agent):
                     if state_key not in self.value_function:
                         self.value_function[state_key] = 0.0
                     self.value_function[state_key] = (
-                        self.value_function[state_key] * (1 - self.learning_rate) + td_target * self.learning_rate
+                        self.value_function[state_key] * (1 - self.learning_rate)
+                        + td_target * self.learning_rate
                     )
 
                     total_loss += logit_change**2
@@ -251,7 +265,9 @@ class GRPOAgent(Agent):
             "total_reward_history": self.total_reward_history[-100:],
         }
 
-        os.makedirs(os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True)
+        os.makedirs(
+            os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True
+        )
         with open(path + ".json", "w") as f:
             json.dump(save_data, f, indent=2, default=str)
 

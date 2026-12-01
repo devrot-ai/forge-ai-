@@ -15,7 +15,9 @@ from envgen.benchmark.hyperparam_search import HyperparameterSearch
 from envgen.utils.types import DifficultyLevel
 
 
-def create_parser(parser: Optional[argparse.ArgumentParser] = None) -> argparse.ArgumentParser:
+def create_parser(
+    parser: Optional[argparse.ArgumentParser] = None,
+) -> argparse.ArgumentParser:
     """Create the argument parser for hyperparameter search.
 
     Args:

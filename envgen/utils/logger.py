@@ -196,7 +196,9 @@ class ExperimentLogger:
         self._file.write(json.dumps(metric) + "\n")
         self._file.flush()
 
-    def log_summary(self, final_skill_scores: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+    def log_summary(
+        self, final_skill_scores: Optional[Dict[str, float]] = None
+    ) -> Dict[str, Any]:
         """Write a summary file with aggregate stats.
 
         Args:
@@ -220,7 +222,11 @@ class ExperimentLogger:
             "total_time_seconds": round(elapsed, 2),
             "final_skill_scores": final_skill_scores or {},
             "aggregate": {
-                "mean_reward_across_cycles": (round(sum(all_rewards) / len(all_rewards), 4) if all_rewards else None),
+                "mean_reward_across_cycles": (
+                    round(sum(all_rewards) / len(all_rewards), 4)
+                    if all_rewards
+                    else None
+                ),
                 "best_cycle_reward": max(all_rewards) if all_rewards else None,
                 "worst_cycle_reward": min(all_rewards) if all_rewards else None,
             },

@@ -138,13 +138,17 @@ class EvaluationResult:
                 return ss.score
         return None
 
-    def get_weak_skills(self, threshold: float = 0.5, top_k: int = 3) -> List[SkillScore]:
+    def get_weak_skills(
+        self, threshold: float = 0.5, top_k: int = 3
+    ) -> List[SkillScore]:
         """Return the weakest skills below the threshold."""
         weak = [ss for ss in self.skill_scores if ss.score < threshold]
         weak.sort(key=lambda ss: ss.score)
         return weak[:top_k]
 
-    def get_strong_skills(self, threshold: float = 0.7, top_k: int = 3) -> List[SkillScore]:
+    def get_strong_skills(
+        self, threshold: float = 0.7, top_k: int = 3
+    ) -> List[SkillScore]:
         """Return the strongest skills above the threshold."""
         strong = [ss for ss in self.skill_scores if ss.score >= threshold]
         strong.sort(key=lambda ss: ss.score, reverse=True)

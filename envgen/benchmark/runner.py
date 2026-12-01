@@ -15,7 +15,12 @@ Example:
 
 from __future__ import annotations
 
+import json
+import random
+import statistics
 import time
+import zlib
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from envgen.agents.base import Agent
@@ -38,6 +43,36 @@ DIFFICULTIES = [
     DifficultyLevel.MEDIUM,
     DifficultyLevel.HARD,
 ]
+
+HELD_OUT_ENV_TYPES = ["maze", "resource", "text", "cartpole", "multi_agent"]
+
+
+class RandomBaselineAgent(Agent):
+    """Seeded uniform-random policy used as a simple benchmark baseline."""
+
+    def __init__(self, seed: int = 0):
+        super().__init__(name="random_baseline")
+        self._rng = random.Random(seed)
+
+    def set_seed(self, seed: int) -> None:
+        """Reset the baseline policy's random number generator."""
+        self._rng.seed(seed)
+
+    def select_action(self, observation: Any, available_actions: List[Any]) -> Any:
+        if not available_actions:
+            raise ValueError(
+                "RandomBaselineAgent requires at least one available action"
+            )
+        return self._rng.choice(available_actions)
+
+    def train(self, episodes: List[Episode]) -> Dict[str, float]:
+        return {}
+
+    def save(self, path: str) -> None:
+        return None
+
+    def load(self, path: str) -> None:
+        return None
 
 
 def create_env(env_type: str, difficulty: DifficultyLevel, seed: int) -> Environment:
@@ -154,15 +189,74 @@ class BenchmarkResult:
         episodes: List[Episode],
         skill_scores: Dict[str, float],
         overall_score: float,
+        seeds: Optional[List[int]] = None,
+        seed_results: Optional[List[Dict[str, float]]] = None,
+        baseline_metrics: Optional[Dict[str, float]] = None,
+        baseline_seed_results: Optional[List[Dict[str, float]]] = None,
     ):
         self.env_type = env_type
         self.difficulty = difficulty
         self.episodes = episodes
         self.skill_scores = skill_scores
         self.overall_score = overall_score
-        self.mean_reward = sum(ep.total_reward for ep in episodes) / len(episodes) if episodes else 0.0
-        self.mean_steps = sum(ep.length for ep in episodes) / len(episodes) if episodes else 0.0
-        self.success_rate = 0.0  # Approximated from rewards
+        self.mean_reward = (
+            sum(ep.total_reward for ep in episodes) / len(episodes) if episodes else 0.0
+        )
+        self.mean_steps = (
+            sum(ep.length for ep in episodes) / len(episodes) if episodes else 0.0
+        )
+        rewards = [ep.total_reward for ep in episodes]
+        self.std_reward = statistics.stdev(rewards) if len(rewards) > 1 else 0.0
+        successes = [
+            any(
+                t.info.get("goal_reached") is True
+                or (t.done and t.info.get("success") is True)
+                for t in ep.transitions
+            )
+            for ep in episodes
+        ]
+        self.success_rate = sum(successes) / len(successes) if successes else 0.0
+        self.seeds = list(seeds or [])
+        self.seed_results = list(seed_results or [])
+        self.seed_score_std = (
+            statistics.stdev([item["overall_score"] for item in self.seed_results])
+            if len(self.seed_results) > 1
+            else 0.0
+        )
+        self.seed_success_std = (
+            statistics.stdev([item["success_rate"] for item in self.seed_results])
+            if len(self.seed_results) > 1
+            else 0.0
+        )
+        self.baseline_metrics = (
+            dict(baseline_metrics) if baseline_metrics is not None else None
+        )
+        self.baseline_seed_results = list(baseline_seed_results or [])
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return JSON-serializable benchmark metrics for this environment."""
+        baseline = self.baseline_metrics
+        return {
+            "env_type": self.env_type,
+            "difficulty": self.difficulty,
+            "seeds": self.seeds,
+            "seed_results": self.seed_results,
+            "overall_score": self.overall_score,
+            "seed_score_std": self.seed_score_std,
+            "success_rate": self.success_rate,
+            "seed_success_std": self.seed_success_std,
+            "mean_reward": self.mean_reward,
+            "reward_std": self.std_reward,
+            "mean_steps": self.mean_steps,
+            "baseline": baseline,
+            "baseline_seed_results": self.baseline_seed_results,
+            "overall_score_delta": (
+                self.overall_score - baseline["overall_score"] if baseline else None
+            ),
+            "success_rate_delta": (
+                self.success_rate - baseline["success_rate"] if baseline else None
+            ),
+        }
 
 
 class BenchmarkRunner:
@@ -176,6 +270,9 @@ class BenchmarkRunner:
     - env_types: List of environment types to test (default: all)
     - difficulties: List of difficulty levels to test (default: EASY, MEDIUM, HARD)
     - seed: Base random seed (default: 42)
+    - num_seeds: Number of deterministic environment seeds per environment/difficulty pair
+    - baseline_agent: Optional agent evaluated on the same environment seeds
+    - held_out: Use the non-puzzle cross-environment suite when env_types is not supplied
 
     Example:
         runner = BenchmarkRunner(agent, episodes_per_env=10)
@@ -190,6 +287,9 @@ class BenchmarkRunner:
         env_types: Optional[List[str]] = None,
         difficulties: Optional[List[DifficultyLevel]] = None,
         seed: int = 42,
+        num_seeds: int = 1,
+        baseline_agent: Optional[Agent] = None,
+        held_out: bool = False,
     ):
         """Initialize the benchmark runner.
 
@@ -199,12 +299,29 @@ class BenchmarkRunner:
             env_types: Environment types to test (default: all)
             difficulties: Difficulty levels to test (default: EASY, MEDIUM, HARD)
             seed: Base random seed
+            num_seeds: Number of seeds to repeat per environment/difficulty pair
+            baseline_agent: Optional baseline to compare using identical environment seeds
+            held_out: Use the held-out cross-environment suite if env_types is omitted
         """
+        if episodes_per_env <= 0:
+            raise ValueError("episodes_per_env must be positive")
+        if num_seeds <= 0:
+            raise ValueError("num_seeds must be positive")
+        if baseline_agent is agent:
+            raise ValueError("baseline_agent must be a different agent instance")
+
         self.agent = agent
         self.episodes_per_env = episodes_per_env
-        self.env_types = env_types or ENV_TYPES
+        self.held_out = held_out and env_types is None
+        self.env_types = (
+            list(env_types)
+            if env_types is not None
+            else list(HELD_OUT_ENV_TYPES if held_out else ENV_TYPES)
+        )
         self.difficulties = difficulties or DIFFICULTIES
         self.seed = seed
+        self.num_seeds = num_seeds
+        self.baseline_agent = baseline_agent
         self.evaluator = SkillEvaluator()
         self.results: List[BenchmarkResult] = []
         self.start_time: Optional[float] = None
@@ -227,7 +344,9 @@ class BenchmarkRunner:
         self.end_time = time.time()
         return self.results
 
-    def _run_single(self, env_type: str, difficulty: DifficultyLevel) -> BenchmarkResult:
+    def _run_single(
+        self, env_type: str, difficulty: DifficultyLevel
+    ) -> BenchmarkResult:
         """Run benchmark for a single environment type and difficulty.
 
         Args:
@@ -237,24 +356,68 @@ class BenchmarkRunner:
         Returns:
             BenchmarkResult for this configuration
         """
-        seed = self.seed + hash(env_type) % 1000 + hash(difficulty.value) % 100
-        env = create_env(env_type, difficulty, seed)
+        seed_key = f"{env_type}:{difficulty.value}".encode("utf-8")
+        first_seed = self.seed + zlib.crc32(seed_key)
         episodes: List[Episode] = []
+        baseline_episodes: List[Episode] = []
+        seed_results: List[Dict[str, float]] = []
+        baseline_seed_results: List[Dict[str, float]] = []
+        seeds = [first_seed + offset for offset in range(self.num_seeds)]
 
-        for _ in range(self.episodes_per_env):
-            env.reset()
-            episode = self.agent.run_episode(env)
-            episodes.append(episode)
-            env.reset()
+        for seed in seeds:
+            seed_episodes = self._run_agent_episodes(
+                self.agent, env_type, difficulty, seed
+            )
+            episodes.extend(seed_episodes)
+            seed_evaluation = self.evaluator.evaluate(
+                seed_episodes, self.agent.agent_id
+            )
+            seed_results.append(
+                {
+                    "seed": seed,
+                    "overall_score": seed_evaluation.overall_score,
+                    "success_rate": seed_evaluation.episode_stats.get(
+                        "success_rate", 0.0
+                    ),
+                }
+            )
+
+            if self.baseline_agent is not None:
+                baseline_seed_episodes = self._run_agent_episodes(
+                    self.baseline_agent, env_type, difficulty, seed
+                )
+                baseline_episodes.extend(baseline_seed_episodes)
+                baseline_evaluation = self.evaluator.evaluate(
+                    baseline_seed_episodes, self.baseline_agent.agent_id
+                )
+                baseline_seed_results.append(
+                    {
+                        "seed": seed,
+                        "overall_score": baseline_evaluation.overall_score,
+                        "success_rate": baseline_evaluation.episode_stats.get(
+                            "success_rate", 0.0
+                        ),
+                    }
+                )
 
         # Evaluate
-        if episodes:
-            eval_result = self.evaluator.evaluate(episodes, self.agent.agent_id)
-            skill_scores = {ss.skill_name: ss.score for ss in eval_result.skill_scores}
-            overall = eval_result.overall_score
-        else:
-            skill_scores = {}
-            overall = 0.0
+        eval_result = self.evaluator.evaluate(episodes, self.agent.agent_id)
+        skill_scores = {ss.skill_name: ss.score for ss in eval_result.skill_scores}
+        overall = eval_result.overall_score
+        baseline_metrics = None
+        if baseline_episodes and self.baseline_agent is not None:
+            baseline_eval_result = self.evaluator.evaluate(
+                baseline_episodes, self.baseline_agent.agent_id
+            )
+            baseline_metrics = {
+                "overall_score": baseline_eval_result.overall_score,
+                "success_rate": baseline_eval_result.episode_stats.get(
+                    "success_rate", 0.0
+                ),
+                "mean_reward": baseline_eval_result.episode_stats.get(
+                    "mean_reward", 0.0
+                ),
+            }
 
         return BenchmarkResult(
             env_type=env_type,
@@ -262,7 +425,26 @@ class BenchmarkRunner:
             episodes=episodes,
             skill_scores=skill_scores,
             overall_score=overall,
+            seeds=seeds,
+            seed_results=seed_results,
+            baseline_metrics=baseline_metrics,
+            baseline_seed_results=baseline_seed_results,
         )
+
+    def _run_agent_episodes(
+        self, agent: Agent, env_type: str, difficulty: DifficultyLevel, seed: int
+    ) -> List[Episode]:
+        """Run one seed's episodes; reset seeded agents when they expose a seed hook."""
+        set_seed = getattr(agent, "set_seed", None)
+        if callable(set_seed):
+            set_seed(seed)
+        random_state = random.getstate()
+        random.seed(seed)
+        try:
+            env = create_env(env_type, difficulty, seed)
+            return [agent.run_episode(env) for _ in range(self.episodes_per_env)]
+        finally:
+            random.setstate(random_state)
 
     def print_summary(self) -> str:
         """Print a formatted summary table of benchmark results.
@@ -273,8 +455,12 @@ class BenchmarkRunner:
         lines = []
         lines.append("=" * 80)
         lines.append("  EnvGen-LLM Benchmark Results")
-        lines.append(f"  Agent: {self.agent.agent_id}")
-        lines.append(f"  Episodes per env: {self.episodes_per_env}")
+        lines.append(f"  Agent: {self.agent.name}")
+        lines.append(
+            f"  Episodes per seed: {self.episodes_per_env}; seeds per env: {self.num_seeds}"
+        )
+        if self.baseline_agent is not None:
+            lines.append(f"  Baseline: {self.baseline_agent.name}")
         lines.append("=" * 80)
 
         if not self.results:
@@ -286,14 +472,25 @@ class BenchmarkRunner:
         lines.append("")
 
         # Table header
-        header = f"  {'Environment':<15} {'Difficulty':<10} {'Overall':>8} {'Mean Reward':>12} {'Mean Steps':>11}"
+        header = (
+            f"  {'Environment':<15} {'Difficulty':<10} {'Overall':>8} {'Seed SD':>8} {'Success':>8} "
+            f"{'Mean Reward':>12} {'Reward SD':>10} {'Baseline':>9} {'Delta':>8}"
+        )
         lines.append(header)
-        lines.append("  " + "-" * 70)
+        lines.append("  " + "-" * 105)
 
         for r in self.results:
             row = (
                 f"  {r.env_type:<15} {r.difficulty:<10} "
-                f"{r.overall_score:>8.3f} {r.mean_reward:>12.2f} {r.mean_steps:>11.1f}"
+                f"{r.overall_score:>8.3f} {r.seed_score_std:>8.3f} {r.success_rate:>8.1%} {r.mean_reward:>12.2f} "
+                f"{r.std_reward:>10.2f} {r.baseline_metrics['overall_score']:>9.3f} "
+                f"{r.overall_score - r.baseline_metrics['overall_score']:>8.3f}"
+                if r.baseline_metrics is not None
+                else (
+                    f"  {r.env_type:<15} {r.difficulty:<10} "
+                    f"{r.overall_score:>8.3f} {r.seed_score_std:>8.3f} {r.success_rate:>8.1%} "
+                    f"{r.mean_reward:>12.2f} {r.std_reward:>10.2f} {'-':>9} {'-':>8}"
+                )
             )
             lines.append(row)
 
@@ -341,3 +538,34 @@ class BenchmarkRunner:
             List of matching BenchmarkResult objects.
         """
         return [r for r in self.results if r.env_type == env_type]
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return the complete benchmark report in a JSON-serializable form."""
+        return {
+            "schema_version": 1,
+            "agent": {"name": self.agent.name, "agent_id": self.agent.agent_id},
+            "baseline_agent": (
+                {
+                    "name": self.baseline_agent.name,
+                    "agent_id": self.baseline_agent.agent_id,
+                }
+                if self.baseline_agent is not None
+                else None
+            ),
+            "settings": {
+                "base_seed": self.seed,
+                "num_seeds": self.num_seeds,
+                "episodes_per_seed": self.episodes_per_env,
+                "held_out_suite": self.held_out,
+                "env_types": self.env_types,
+                "difficulties": [difficulty.value for difficulty in self.difficulties],
+            },
+            "overall_score": self.get_overall_score(),
+            "results": [result.to_dict() for result in self.results],
+        }
+
+    def save_results(self, path: str) -> Path:
+        """Write benchmark settings and results as formatted JSON."""
+        output_path = Path(path)
+        output_path.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        return output_path

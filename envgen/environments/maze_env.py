@@ -92,7 +92,9 @@ class MazeEnvironment(Environment):
                 stack.pop()
 
         # Add some extra passages based on complexity (more complexity = fewer extra passages)
-        num_extra = int(self.maze_width * self.maze_height * (1 - self.complexity) * 0.1)
+        num_extra = int(
+            self.maze_width * self.maze_height * (1 - self.complexity) * 0.1
+        )
         for _ in range(num_extra):
             x = random.randint(1, self.maze_width - 2)
             y = random.randint(1, self.maze_height - 2)
@@ -182,7 +184,8 @@ class MazeEnvironment(Environment):
             "steps_taken": self.steps_taken,
             "current_step": self.current_step,
             "max_steps": self.max_steps,
-            "distance_to_exit": abs(self.agent_pos[0] - self.exit[0]) + abs(self.agent_pos[1] - self.exit[1]),
+            "distance_to_exit": abs(self.agent_pos[0] - self.exit[0])
+            + abs(self.agent_pos[1] - self.exit[1]),
         }
 
         return Observation(state=state, info={"maze": self.maze})
@@ -248,7 +251,11 @@ class MazeEnvironment(Environment):
             new_x = self.agent_pos[0] + dx
             new_y = self.agent_pos[1] + dy
 
-            if 0 <= new_x < self.maze_width and 0 <= new_y < self.maze_height and self.maze[new_x][new_y] == 0:
+            if (
+                0 <= new_x < self.maze_width
+                and 0 <= new_y < self.maze_height
+                and self.maze[new_x][new_y] == 0
+            ):
                 self.agent_pos = (new_x, new_y)
                 self.visited.add(self.agent_pos)
                 skills.append("navigation")

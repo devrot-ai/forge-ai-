@@ -103,13 +103,17 @@ def train(args: argparse.Namespace) -> None:
     if args.mlflow:
         config.setdefault("training", {})["use_mlflow"] = True
     if args.mlflow_tracking_uri:
-        config.setdefault("training", {})["mlflow_tracking_uri"] = args.mlflow_tracking_uri
+        config.setdefault("training", {})[
+            "mlflow_tracking_uri"
+        ] = args.mlflow_tracking_uri
     if args.early_stopping:
         config.setdefault("training", {})["use_early_stopping"] = True
     if args.patience:
         config.setdefault("training", {})["early_stopping_patience"] = args.patience
     if args.early_stopping_metric:
-        config.setdefault("training", {})["early_stopping_metric"] = args.early_stopping_metric
+        config.setdefault("training", {})[
+            "early_stopping_metric"
+        ] = args.early_stopping_metric
     if args.wandb:
         config.setdefault("training", {})["use_wandb"] = True
     if args.wandb_project:
@@ -128,7 +132,9 @@ def train(args: argparse.Namespace) -> None:
         "hard": DifficultyLevel.HARD,
         "expert": DifficultyLevel.EXPERT,
     }
-    initial_diff = diff_map.get(training_cfg["initial_difficulty"], DifficultyLevel.EASY)
+    initial_diff = diff_map.get(
+        training_cfg["initial_difficulty"], DifficultyLevel.EASY
+    )
 
     # Build pipeline config
     pipeline_cfg = PipelineConfig(
@@ -205,10 +211,10 @@ def train(args: argparse.Namespace) -> None:
     print("=" * 60)
 
     # Check for multi-agent mode
-    use_multi_agent = getattr(args, 'multi_agent', False)
+    use_multi_agent = getattr(args, "multi_agent", False)
     if use_multi_agent and MultiAgentPipeline is not None:
-        num_agents = getattr(args, 'num_agents', 2)
-        agent_mode = getattr(args, 'agent_mode', 'competitive')
+        num_agents = getattr(args, "num_agents", 2)
+        agent_mode = getattr(args, "agent_mode", "competitive")
 
         print(f"  Multi-agent mode: {agent_mode} ({num_agents} agents)")
 
@@ -295,7 +301,19 @@ def main():
     )
     train_parser.add_argument(
         "--agent",
-        choices=["ppo", "ppo_torch", "grpo", "grpo_torch", "sb3_ppo", "sb3_sac", "sb3_a2c", "sb3_dqn", "rnn", "transformer", "nn"],
+        choices=[
+            "ppo",
+            "ppo_torch",
+            "grpo",
+            "grpo_torch",
+            "sb3_ppo",
+            "sb3_sac",
+            "sb3_a2c",
+            "sb3_dqn",
+            "rnn",
+            "transformer",
+            "nn",
+        ],
         default=None,
         help="Override agent type",
     )
@@ -340,7 +358,14 @@ def main():
     train_parser.add_argument(
         "--early-stopping-metric",
         default=None,
-        choices=["mean_reward", "navigation", "planning", "reasoning", "memory", "efficiency"],
+        choices=[
+            "mean_reward",
+            "navigation",
+            "planning",
+            "reasoning",
+            "memory",
+            "efficiency",
+        ],
         help="Metric to monitor for early stopping (default: mean_reward)",
     )
     train_parser.add_argument(

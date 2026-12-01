@@ -122,7 +122,9 @@ class LLMCurriculumManager:
                 self._apply_decision(decision)
                 return decision
             except Exception as e:
-                logger.warning(f"LLM curriculum decision failed: {e}, falling back to rule-based")
+                logger.warning(
+                    f"LLM curriculum decision failed: {e}, falling back to rule-based"
+                )
 
         # Fall back to rule-based decision
         fallback_record = self.fallback_manager.update(result)
@@ -167,20 +169,30 @@ class LLMCurriculumManager:
             f"  - {ss.skill_name}: {ss.score:.3f}" for ss in result.skill_scores
         )
 
-        weak_str = "\n".join(
-            f"  - {ss.skill_name}: {ss.score:.3f}" for ss in weak
-        ) if weak else "  (none)"
+        weak_str = (
+            "\n".join(f"  - {ss.skill_name}: {ss.score:.3f}" for ss in weak)
+            if weak
+            else "  (none)"
+        )
 
-        strong_str = "\n".join(
-            f"  - {ss.skill_name}: {ss.score:.3f}" for ss in strong
-        ) if strong else "  (none)"
+        strong_str = (
+            "\n".join(f"  - {ss.skill_name}: {ss.score:.3f}" for ss in strong)
+            if strong
+            else "  (none)"
+        )
 
         # Skill trends
         trends_str = ""
         for skill, scores in self.skill_history.items():
             if len(scores) >= 2:
-                trend = "improving" if scores[-1] > scores[-2] else "declining" if scores[-1] < scores[-2] else "stable"
-                trends_str += f"  - {skill}: {trend} ({scores[-2]:.3f} -> {scores[-1]:.3f})\n"
+                trend = (
+                    "improving"
+                    if scores[-1] > scores[-2]
+                    else "declining" if scores[-1] < scores[-2] else "stable"
+                )
+                trends_str += (
+                    f"  - {skill}: {trend} ({scores[-2]:.3f} -> {scores[-1]:.3f})\n"
+                )
 
         difficulties = [d.value for d in DifficultyLevel]
 
@@ -275,14 +287,16 @@ class LLMCurriculumManager:
         )
 
         # Record decision
-        self.decision_history.append({
-            "stage": self.current_stage,
-            "action": action,
-            "reasoning": reasoning,
-            "confidence": confidence,
-            "overall_score": result.overall_score,
-            "skill_scores": {ss.skill_name: ss.score for ss in result.skill_scores},
-        })
+        self.decision_history.append(
+            {
+                "stage": self.current_stage,
+                "action": action,
+                "reasoning": reasoning,
+                "confidence": confidence,
+                "overall_score": result.overall_score,
+                "skill_scores": {ss.skill_name: ss.score for ss in result.skill_scores},
+            }
+        )
 
         return decision
 
@@ -324,14 +338,16 @@ class LLMCurriculumManager:
         )
 
         # Record decision in history
-        self.decision_history.append({
-            "stage": self.current_stage,
-            "action": action,
-            "reasoning": decision.reasoning,
-            "confidence": 0.7,
-            "overall_score": result.overall_score,
-            "skill_scores": {ss.skill_name: ss.score for ss in result.skill_scores},
-        })
+        self.decision_history.append(
+            {
+                "stage": self.current_stage,
+                "action": action,
+                "reasoning": decision.reasoning,
+                "confidence": 0.7,
+                "overall_score": result.overall_score,
+                "skill_scores": {ss.skill_name: ss.score for ss in result.skill_scores},
+            }
+        )
 
         return decision
 
@@ -395,7 +411,5 @@ class LLMCurriculumManager:
             "current_difficulty": self.current_difficulty.value,
             "total_decisions": len(self.decision_history),
             "action_counts": action_counts,
-            "skill_history_length": {
-                k: len(v) for k, v in self.skill_history.items()
-            },
+            "skill_history_length": {k: len(v) for k, v in self.skill_history.items()},
         }

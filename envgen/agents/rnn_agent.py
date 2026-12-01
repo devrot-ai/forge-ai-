@@ -152,7 +152,11 @@ class RNNAgent(Agent):
         )
 
         # Optimizer
-        all_params = list(self.lstm.parameters()) + list(self.policy_head.parameters()) + list(self.value_head.parameters())
+        all_params = (
+            list(self.lstm.parameters())
+            + list(self.policy_head.parameters())
+            + list(self.value_head.parameters())
+        )
         self.optimizer = torch.optim.Adam(all_params, lr=self.learning_rate)
 
         # Reset hidden state
@@ -168,7 +172,9 @@ class RNNAgent(Agent):
                 torch.zeros(self.num_layers, 1, self.hidden_size),
             )
 
-    def select_action(self, observation: Observation, episode_id: Optional[int] = None) -> Action:
+    def select_action(
+        self, observation: Observation, episode_id: Optional[int] = None
+    ) -> Action:
         """Select an action using the LSTM policy network.
 
         Maintains hidden state across steps within an episode.
@@ -189,7 +195,9 @@ class RNNAgent(Agent):
             self._init_networks(len(obs_array), inferred_action_dim)
 
         # Convert to tensor with batch and sequence dimensions
-        obs_tensor = torch.FloatTensor(obs_array).unsqueeze(0).unsqueeze(0)  # (1, 1, obs_dim)
+        obs_tensor = (
+            torch.FloatTensor(obs_array).unsqueeze(0).unsqueeze(0)
+        )  # (1, 1, obs_dim)
 
         # Forward pass through LSTM
         lstm_out, self.hidden_state = self.lstm(obs_tensor, self.hidden_state)
@@ -203,6 +211,7 @@ class RNNAgent(Agent):
         else:
             # Sample from categorical distribution
             import torch.nn.functional as F
+
             probs = F.softmax(action_logits, dim=-1)
             dist = torch.distributions.Categorical(probs)
             action_idx = dist.sample().item()
@@ -210,21 +219,31 @@ class RNNAgent(Agent):
         # Decay exploration
         self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
 
-        return Action(action_type=str(action_idx), parameters={"action_idx": action_idx})
+        return Action(
+            action_type=str(action_idx), parameters={"action_idx": action_idx}
+        )
 
-    def store_transition(self, obs: Observation, action: Action, reward: float,
-                         next_obs: Observation, done: bool) -> None:
+    def store_transition(
+        self,
+        obs: Observation,
+        action: Action,
+        reward: float,
+        next_obs: Observation,
+        done: bool,
+    ) -> None:
         """Store a transition in the training buffer."""
         transition = {
             "obs": self._flatten_observation(obs),
-            "action": action.parameters.get("action_idx", 0) if action.parameters else 0,
+            "action": (
+                action.parameters.get("action_idx", 0) if action.parameters else 0
+            ),
             "reward": reward,
             "next_obs": self._flatten_observation(next_obs),
             "done": done,
         }
         self.buffer.append(transition)
         if len(self.buffer) > self.max_buffer_size:
-            self.buffer = self.buffer[-self.max_buffer_size:]
+            self.buffer = self.buffer[-self.max_buffer_size :]
 
     def train(self, episodes: List[Episode]) -> Dict[str, Any]:
         """Train the LSTM agent using PPO-style updates on collected episodes.
@@ -242,12 +261,18 @@ class RNNAgent(Agent):
         all_transitions = []
         for episode in episodes:
             for transition in episode.transitions:
-                all_transitions.append({
-                    "obs": self._flatten_observation(transition.observation),
-                    "action": transition.action.parameters.get("action_idx", 0) if transition.action.parameters else 0,
-                    "reward": transition.reward,
-                    "done": transition.done,
-                })
+                all_transitions.append(
+                    {
+                        "obs": self._flatten_observation(transition.observation),
+                        "action": (
+                            transition.action.parameters.get("action_idx", 0)
+                            if transition.action.parameters
+                            else 0
+                        ),
+                        "reward": transition.reward,
+                        "done": transition.done,
+                    }
+                )
 
         if not all_transitions:
             return {"loss": 0.0, "policy_loss": 0.0, "value_loss": 0.0}
@@ -266,8 +291,10 @@ class RNNAgent(Agent):
         action_tensor = torch.LongTensor(actions)
         advantage_tensor = torch.FloatTensor(advantages)
         return_tensor = advantage_tensor + torch.FloatTensor(
-            [sum(r * (self.discount_factor ** i) for i, r in enumerate(rewards[::-1]))
-             for r in [0] * len(rewards)]
+            [
+                sum(r * (self.discount_factor**i) for i, r in enumerate(rewards[::-1]))
+                for r in [0] * len(rewards)
+            ]
         )  # Simplified return computation
 
         total_loss = 0.0
@@ -287,8 +314,12 @@ class RNNAgent(Agent):
             dist = torch.distributions.Categorical(logits=action_logits)
             new_log_prob = dist.log_prob(action_tensor)
             ratio = torch.exp(new_log_prob - old_log_prob)
-            clipped_ratio = torch.clamp(ratio, 1.0 - self.clip_epsilon, 1.0 + self.clip_epsilon)
-            policy_loss = -torch.min(ratio * advantage_tensor, clipped_ratio * advantage_tensor).mean()
+            clipped_ratio = torch.clamp(
+                ratio, 1.0 - self.clip_epsilon, 1.0 + self.clip_epsilon
+            )
+            policy_loss = -torch.min(
+                ratio * advantage_tensor, clipped_ratio * advantage_tensor
+            ).mean()
 
             # Entropy bonus
             entropy = dist.entropy().mean()
@@ -296,8 +327,13 @@ class RNNAgent(Agent):
 
             # Value loss
             values = self.value_head(lstm_out.squeeze(1)).squeeze(1)
-            returns = [sum(r * (self.discount_factor ** i) for i, r in enumerate(rewards[j:][::-1]))
-                       for j in range(len(rewards))]
+            returns = [
+                sum(
+                    r * (self.discount_factor**i)
+                    for i, r in enumerate(rewards[j:][::-1])
+                )
+                for j in range(len(rewards))
+            ]
             return_t = torch.FloatTensor(returns)
             value_loss = F.mse_loss(values, return_t)
 
@@ -308,7 +344,9 @@ class RNNAgent(Agent):
             self.optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(
-                list(self.lstm.parameters()) + list(self.policy_head.parameters()) + list(self.value_head.parameters()),
+                list(self.lstm.parameters())
+                + list(self.policy_head.parameters())
+                + list(self.value_head.parameters()),
                 self.max_grad_norm,
             )
             self.optimizer.step()
@@ -327,7 +365,9 @@ class RNNAgent(Agent):
             "entropy": entropy.item(),
         }
 
-    def _compute_gae_advantages(self, rewards: List[float], dones: List[int]) -> List[float]:
+    def _compute_gae_advantages(
+        self, rewards: List[float], dones: List[int]
+    ) -> List[float]:
         """Compute Generalized Advantage Estimation."""
         gae = 0.0
         advantages = []
@@ -366,7 +406,9 @@ class RNNAgent(Agent):
             state["value_head_state_dict"] = self.value_head.state_dict()
             state["optimizer_state_dict"] = self.optimizer.state_dict()
 
-        save_path = os.path.join(path, f"{self.name}_rnn.pt") if os.path.isdir(path) else path
+        save_path = (
+            os.path.join(path, f"{self.name}_rnn.pt") if os.path.isdir(path) else path
+        )
         torch.save(state, save_path)
         logger.info(f"Saved RNN agent to {save_path}")
 
@@ -374,7 +416,9 @@ class RNNAgent(Agent):
         """Load agent state from checkpoint."""
         import torch
 
-        load_path = path if os.path.isfile(path) else os.path.join(path, f"{self.name}_rnn.pt")
+        load_path = (
+            path if os.path.isfile(path) else os.path.join(path, f"{self.name}_rnn.pt")
+        )
         state = torch.load(load_path)
 
         self.hidden_size = state.get("hidden_size", self.hidden_size)
