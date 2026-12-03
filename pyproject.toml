@@ -65,7 +65,7 @@ dev = [
     "bandit>=1.7.0",
     "pre-commit>=3.0",
     "mkdocs-material>=9.0",
-    "mkdocstrings[python]>=1.0",
+    "mkdocstrings[python]>=0.30",
 ]
 all = [
     "envgen-llm[llm,torch,gymnasium,mlflow,dashboard,dev]",
