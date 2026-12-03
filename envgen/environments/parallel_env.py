@@ -20,7 +20,6 @@ Usage:
 from __future__ import annotations
 
 import multiprocessing as mp
-import pickle
 import random
 import sys
 import time
@@ -273,8 +272,8 @@ class ParallelEnvironment:
         for parent_conn in self._parent_conns:
             try:
                 parent_conn.send(("close", None))
-            except Exception:
-                pass
+            except OSError:
+                continue
 
         for proc in self._processes:
             proc.join(timeout=5)
@@ -284,8 +283,8 @@ class ParallelEnvironment:
         for conn in self._parent_conns + self._worker_conns:
             try:
                 conn.close()
-            except Exception:
-                pass
+            except OSError:
+                continue
 
     def __del__(self):
         """Ensure workers are cleaned up."""

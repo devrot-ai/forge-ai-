@@ -129,21 +129,21 @@ class MockLLMClient(LLMClient):
 
     def _generate_adaptation(self, prompt: str) -> Dict[str, Any]:
         """Generate adapted environments based on feedback."""
-        weak_skills = self._extract_weak_skills(prompt)
+        weak_metrics = self._extract_weak_metrics(prompt)
 
         environments = []
-        for skill in weak_skills:
+        for metric in weak_metrics:
             env_config = {
-                "name": f"{skill}_improvement",
-                "description": f"Adapted environment to improve {skill} skill based on feedback",
+                "name": f"{metric}_improvement",
+                "description": f"Adapted environment to practice the {metric} outcome",
                 "difficulty": "medium",
                 "parameters": {
-                    "skill_focus": skill,
+                    "skill_focus": metric,
                     "complexity": 0.3,
                     "scaffolding": True,
                     "hint_frequency": 0.3,
                 },
-                "target_skills": [skill],
+                "target_skills": [metric],
                 "max_steps": 75,
                 "reward_scale": 1.5,
             }
@@ -151,7 +151,7 @@ class MockLLMClient(LLMClient):
 
         return {
             "environments": environments,
-            "reasoning": f"Adapted environments to focus on weak skills: {weak_skills}",
+            "reasoning": f"Adapted environments to focus on weak outcome metrics: {weak_metrics}",
         }
 
     def _extract_skills(self, prompt: str) -> List[str]:
@@ -173,21 +173,24 @@ class MockLLMClient(LLMClient):
         skills = [skill for kw, skill in skill_keywords.items() if kw in prompt_lower]
         return skills if skills else ["general_task"]
 
-    def _extract_weak_skills(self, prompt: str) -> List[str]:
-        """Extract weak skills from feedback prompt."""
-        # Look for patterns like "weak at X" or "score: X: 0.3"
-        skills = []
-        lines = prompt.split("\n")
-        for line in lines:
-            line_lower = line.lower().strip()
-            if "weak" in line_lower or "low" in line_lower:
-                # Try to extract skill name
-                parts = line_lower.split()
-                for i, part in enumerate(parts):
-                    if part in ("at", "is", "score"):
-                        if i + 1 < len(parts):
-                            skills.append(parts[i + 1].strip(",.:;"))
-        return skills if skills else ["general_task"]
+    def _extract_weak_metrics(self, prompt: str) -> List[str]:
+        """Extract metric names listed in the feedback section."""
+        metrics = []
+        in_weak_section = False
+        for line in prompt.splitlines():
+            line_lower = line.strip().lower()
+            if line_lower.startswith("weak outcome metrics"):
+                in_weak_section = True
+                continue
+            if in_weak_section and line_lower.startswith(
+                ("strong outcome metrics", "current environments")
+            ):
+                in_weak_section = False
+            if in_weak_section and line.strip().startswith("-"):
+                metric = line.strip().lstrip("- ").split(":", 1)[0].strip()
+                if metric:
+                    metrics.append(metric)
+        return metrics if metrics else ["general_task"]
 
     @property
     def call_count(self) -> int:
@@ -305,7 +308,7 @@ class EnvironmentGenerator:
                 "type": "adaptation",
                 "evaluation_summary": {
                     "overall_score": evaluation_result.overall_score,
-                    "weak_skills": [
+                    "weak_metrics": [
                         f"{ss.skill_name}:{ss.score:.2f}"
                         for ss in evaluation_result.get_weak_skills()
                     ],
@@ -366,15 +369,15 @@ class EnvironmentGenerator:
             f"Adapt training environments based on agent performance feedback.\n\n"
             f"Task: {task_description}\n\n"
             f"Overall score: {result.overall_score:.2f}\n\n"
-            f"Weak skills (need improvement):\n{weak_str}\n\n"
-            f"Strong skills:\n{strong_str}\n\n"
+            f"Weak outcome metrics (consider focusing on these):\n{weak_str}\n\n"
+            f"Strong outcome metrics:\n{strong_str}\n\n"
             f"Current environments:\n{current_envs}\n\n"
-            f"Generate new or modified environments that specifically target the weak skills.\n"
+            f"Generate new or modified environments that specifically target the weak outcome metrics.\n"
             f"Consider:\n"
-            f"1. Reducing difficulty for weak skill environments\n"
+            f"1. Reducing difficulty for environments with weak outcomes\n"
             f"2. Adding scaffolding or hints\n"
-            f"3. Increasing reward density for weak skills\n"
-            f"4. Creating focused micro-tasks for each weak skill\n\n"
+            f"3. Increasing reward density where outcome feedback suggests a need\n"
+            f"4. Creating focused micro-tasks for each weak outcome metric\n\n"
             f"Return a JSON object with an 'environments' array."
         )
 
@@ -527,9 +530,15 @@ class EnvironmentGenerator:
         result: EvaluationResult,
     ) -> List[EnvironmentConfig]:
         """Merge current and new configs, keeping effective ones."""
-        # Keep configs that target strong skills
-        strong_skills = {ss.skill_name for ss in result.get_strong_skills()}
-        kept = [c for c in current if any(s in strong_skills for s in c.target_skills)]
+        # Preserve task targets that do not map directly to evaluator metrics.
+        metric_names = {ss.skill_name for ss in result.skill_scores}
+        strong_metrics = {ss.skill_name for ss in result.get_strong_skills()}
+        kept = [
+            config
+            for config in current
+            if not set(config.target_skills).intersection(metric_names)
+            or set(config.target_skills).intersection(strong_metrics)
+        ]
 
         # Add all new configs
         merged = kept + new

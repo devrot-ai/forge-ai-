@@ -441,7 +441,7 @@ class TransformerAgent(Agent):
             if os.path.isfile(path)
             else os.path.join(path, f"{self.name}_transformer.pt")
         )
-        state = torch.load(load_path)
+        state = torch.load(load_path, map_location="cpu", weights_only=True)
 
         self.hidden_size = state.get("hidden_size", self.hidden_size)
         self.num_heads = state.get("num_heads", self.num_heads)

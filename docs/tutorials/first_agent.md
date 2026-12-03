@@ -8,9 +8,9 @@ EnvGen-LLM implements a self-improving training loop:
 
 1. **Environment Generation** — An LLM creates a training environment with specific parameters
 2. **Agent Training** — The agent trains in the environment for a set number of episodes
-3. **Evaluation** — The agent's skills are measured across 5 dimensions
-4. **Adaptation** — Based on weak skills, the LLM generates new targeted environments
-5. **Curriculum Progression** — Difficulty increases as the agent improves
+3. **Evaluation** — Five observable task-outcome metrics are calculated from episodes
+4. **Adaptation** — The LLM can use low outcome metrics to suggest new environments
+5. **Curriculum Progression** — Difficulty changes according to configured metric thresholds; progress is not guaranteed
 
 ## Step 1: Choose Your Agent
 
@@ -62,11 +62,11 @@ Cycle 1/5
   Success rate: 0.35
 
   Evaluation:
-    navigation: 0.42
-    planning: 0.38
-    reasoning: 0.30
-    memory: 0.35
-    efficiency: 0.40
+    movement_success_rate: 0.42
+    objective_progress: 0.38
+    collection_success_rate: 0.30
+    collection_completion_fraction: 0.35
+    estimated_path_efficiency: 0.40
 
   Curriculum: Advancing to MEDIUM difficulty
 
@@ -75,13 +75,15 @@ Cycle 2/5
   ...
 ```
 
-### Understanding Skill Scores
+### Understanding Outcome Metrics
 
-- **Navigation** (0-1): How well the agent moves toward goals
-- **Planning** (0-1): How well the agent plans sequences of actions
-- **Reasoning** (0-1): How well the agent solves logical problems
-- **Memory** (0-1): How well the agent remembers past states
-- **Efficiency** (0-1): How efficiently the agent uses steps
+- **Movement success rate** (0-1): Fraction of move actions that changed the agent's position
+- **Objective progress** (0-1): Successful episode, or measured reduction in remaining items relative to the configured count
+- **Collection success rate** (0-1): Successful collection actions divided by collection attempts
+- **Collection completion fraction** (0-1): Successful collection events relative to the configured item count
+- **Estimated path efficiency** (0-1): Coarse configured path-length estimate divided by actual steps for successful episodes
+
+These task-specific metrics do not establish why an agent acted a certain way or validate broader capabilities such as planning, reasoning, or memory. The overall score is an uncalibrated average.
 
 ## Step 4: Save and Load Checkpoints
 
@@ -155,7 +157,7 @@ python -m envgen train --config configs/default.yaml --mlflow
 
 1. **Start simple**: Begin with `ppo` agent and `puzzle` environment to understand the framework
 2. **Increase gradually**: Start with 3 cycles and 10 episodes, then increase
-3. **Monitor skills**: Pay attention to which skills are weak and adjust accordingly
+3. **Monitor outcomes**: Use the task metrics to decide whether to adjust an environment or training setup
 4. **Use curriculum**: Let the curriculum manager handle difficulty progression
 5. **Compare agents**: Use the benchmark to compare different agents on the same task
 

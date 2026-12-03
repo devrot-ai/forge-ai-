@@ -11,7 +11,7 @@ Reference documentation for performance evaluation.
 
 ## SkillEvaluator
 
-Score agents across 5 skill dimensions.
+`SkillEvaluator` is the historical class name. It reports five normalized task-outcome metrics: movement success rate, objective progress, collection success rate, collection completion fraction, and estimated path efficiency. These metrics describe observed episodes; they are not validated measures of cognitive skills. The overall score is an uncalibrated average of the metrics.
 
 ::: envgen.evaluators.skill_evaluator.SkillEvaluator
     options:

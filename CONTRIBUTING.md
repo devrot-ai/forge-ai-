@@ -22,15 +22,15 @@ Thank you for your interest in contributing! This document provides guidelines f
 
 ## Code Style
 
-- **Formatting**: [Black](https://black.readthedocs.io/) with line length 120
-- **Import sorting**: [isort](https://pycqa.github.io/isort/) with black profile
-- **Linting**: [flake8](https://flake8.pycqa.org/)
+- **Formatting**: [Black](https://black.readthedocs.io/), checked in CI with `black --check envgen/`
+- **Linting**: [Ruff](https://docs.astral.sh/ruff/), checked in CI with `ruff check envgen/`
+- **Security checks**: [Bandit](https://bandit.readthedocs.io/), checked in CI
 
 Run formatters before committing:
 ```bash
-black envgen/ tests/ examples/
-isort envgen/ tests/ examples/
-flake8 envgen/ tests/ examples/
+black envgen/
+ruff check envgen/
+bandit -r envgen/ -s B101,B104,B106,B311,B324,B404,B405,B411,B412,B506,B602,B603,B605,B607,B701,B702,B703
 ```
 
 Or use pre-commit hooks which run automatically on `git commit`.
@@ -53,7 +53,7 @@ pytest tests/test_basic.py -v
 1. Create a feature branch from `main`
 2. Make your changes with appropriate tests
 3. Ensure all tests pass: `pytest tests/ -v`
-4. Ensure code passes linting: `flake8 envgen/`
+4. Ensure code passes linting and security checks: `ruff check envgen/` and the Bandit command above
 5. Submit a pull request with a clear description of changes
 
 ## Project Structure
@@ -63,7 +63,7 @@ envgen-llm/
 ├── envgen/              # Main package
 │   ├── agents/          # RL agent implementations
 │   ├── environments/    # Environment implementations
-│   ├── evaluators/      # Skill evaluation
+│   ├── evaluators/      # Task-outcome metrics
 │   ├── llm/             # LLM client implementations
 │   ├── pipeline/        # Training pipeline
 │   ├── curriculum/      # Curriculum management

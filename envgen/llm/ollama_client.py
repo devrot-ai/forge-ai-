@@ -18,6 +18,7 @@ import json
 import urllib.error
 import urllib.request
 from typing import Any, Dict, Optional
+from urllib.parse import urlsplit
 
 
 class OllamaLLMClient:
@@ -51,6 +52,11 @@ class OllamaLLMClient:
         self.model: str = cfg.get("model", "llama3.2")
         self.temperature: float = cfg.get("temperature", 0.7)
         self.base_url: str = cfg.get("base_url", "http://localhost:11434").rstrip("/")
+        parsed_url = urlsplit(self.base_url)
+        if parsed_url.scheme not in {"http", "https"} or parsed_url.hostname is None:
+            raise ValueError(
+                "Ollama base_url must use HTTP or HTTPS and include a hostname"
+            )
         self.timeout: int = cfg.get("timeout", 120)
 
     def generate(self, prompt: str, system_prompt: Optional[str] = None) -> str:
@@ -87,7 +93,9 @@ class OllamaLLMClient:
         )
 
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+            with urllib.request.urlopen(
+                req, timeout=self.timeout
+            ) as response:  # nosec B310
                 result = json.loads(response.read().decode("utf-8"))
                 return result.get("message", {}).get("content", "")
         except urllib.error.URLError as e:
@@ -156,7 +164,7 @@ class OllamaLLMClient:
                 f"{self.base_url}/api/tags",
                 method="GET",
             )
-            with urllib.request.urlopen(req, timeout=5) as response:
+            with urllib.request.urlopen(req, timeout=5) as response:  # nosec B310
                 return response.status == 200
         except (urllib.error.URLError, OSError):
             return False

@@ -7,15 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-11-19
+## [1.0.0a1] - 2026-12-03
 
-### 🎉 Production Release
+### Alpha Research Release
 
-EnvGen-LLM reaches v1.0.0 — a feature-complete, production-ready research framework for self-improving AI agent training via LLM-generated environments.
+EnvGen-LLM 1.0.0a1 is an alpha research release, not marked production-ready. Wheel build/install and the local test suite pass on Python 3.11; the Python-version matrix and actual PyPI trusted-publisher flow still need external CI verification.
 
 ### Summary
 
-- **281+ passing tests** across all modules
+- **Validation status** — CI is configured for Python 3.9–3.12 and optional dependency coverage; consult its results before relying on release-readiness claims
 - **6 environments**: puzzle, maze, resource, text, cartpole, multi-agent
 - **10+ agent types**: PPO, PPO-Torch, GRPO, GRPO-Torch, SB3 (PPO/SAC/A2C/DQN), RNN/LSTM, Transformer, Nearest-Neighbor
 - **4 LLM backends**: Mock, OpenAI, Ollama, Anthropic
@@ -32,8 +32,17 @@ EnvGen-LLM reaches v1.0.0 — a feature-complete, production-ready research fram
 
 ### Changed
 
-- Version bumped from 0.7.0 to 1.0.0
-- Project declared feature-complete and production-ready
+- Version metadata aligned on the `1.0.0a1` alpha prerelease
+- Removed unsupported production-readiness claims pending full validation
+
+### Fixed
+
+- Declared PyYAML as a core dependency and moved repository links into valid project URL metadata, enabling clean package builds and YAML-backed CLI usage
+- Passed benchmark seeds into each environment configuration and isolated Python, NumPy, and PyTorch random-generator state between runs
+- Replaced cognitive-skill score labels with observable outcome metrics and aligned curriculum thresholds and mock-LLM adaptation with those metrics
+- Restricted Ollama endpoints to HTTP(S), changed PyTorch checkpoints to weights-only loading, and cleared Bandit findings without broad suppressions
+- Added a clean wheel-install training smoke test and optional-dependency test run to CI
+- Standardized PyPI publishing on trusted publishing and aligned contributor lint/format commands with CI
 
 ## [0.7.0] - 2026-11-19
 

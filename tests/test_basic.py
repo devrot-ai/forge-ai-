@@ -14,6 +14,7 @@ from envgen.environments.base import EnvironmentConfig
 from envgen.environments.puzzle_env import PuzzleEnvironment
 from envgen.evaluators.skill_evaluator import SkillEvaluator
 from envgen.llm.generator import EnvironmentGenerator, MockLLMClient
+from envgen.llm.ollama_client import OllamaLLMClient
 from envgen.rewards.engine import RewardEngine
 from envgen.utils.types import (
     Action,
@@ -82,6 +83,14 @@ class TestTypes(unittest.TestCase):
         restored = EnvironmentConfig.from_dict(d)
         self.assertEqual(restored.name, "test_env")
         self.assertEqual(restored.difficulty, DifficultyLevel.MEDIUM)
+
+
+class TestOllamaClient(unittest.TestCase):
+    def test_rejects_non_http_base_urls(self):
+        for base_url in ("file:///tmp/ollama", "ftp://localhost:11434"):
+            with self.subTest(base_url=base_url):
+                with self.assertRaises(ValueError):
+                    OllamaLLMClient({"base_url": base_url})
 
 
 class TestPuzzleEnvironment(unittest.TestCase):
@@ -214,12 +223,18 @@ class TestSkillEvaluator(unittest.TestCase):
         self.evaluator = SkillEvaluator()
 
     def test_skill_names(self):
-        names = self.evaluator.get_skill_names()
-        self.assertIn("navigation", names)
-        self.assertIn("planning", names)
-        self.assertIn("reasoning", names)
-        self.assertIn("memory", names)
-        self.assertIn("efficiency", names)
+        names = self.evaluator.get_metric_names()
+        self.assertEqual(
+            names,
+            [
+                "movement_success_rate",
+                "objective_progress",
+                "collection_success_rate",
+                "collection_completion_fraction",
+                "estimated_path_efficiency",
+            ],
+        )
+        self.assertEqual(self.evaluator.get_skill_names(), names)
 
     def test_empty_episodes(self):
         result = self.evaluator.evaluate([], "test_agent")
@@ -271,9 +286,70 @@ class TestSkillEvaluator(unittest.TestCase):
 
         result = self.evaluator.evaluate([episode], "test_agent")
 
-        for skill in ("navigation", "planning", "reasoning", "memory", "efficiency"):
-            self.assertEqual(result.get_skill_score(skill), 0.0)
+        for metric in self.evaluator.get_metric_names():
+            self.assertEqual(result.get_skill_score(metric), 0.0)
         self.assertEqual(result.episode_stats["success_rate"], 0.0)
+
+    def test_outcome_metric_scores_match_observed_transitions(self):
+        states = [
+            {"position": [0, 0], "items_remaining": 3, "collected_items": []},
+            {"position": [0, 1], "items_remaining": 3, "collected_items": []},
+            {"position": [0, 1], "items_remaining": 3, "collected_items": []},
+            {"position": [0, 1], "items_remaining": 2, "collected_items": ["key"]},
+            {"position": [0, 1], "items_remaining": 2, "collected_items": ["key"]},
+        ]
+        actions = [
+            Action("move"),
+            Action("move"),
+            Action("collect"),
+            Action("collect"),
+        ]
+        infos = [{}, {"moved": False}, {"collected": True}, {"collected": False}]
+        episode = Episode(
+            environment_config={"parameters": {"grid_size": 5, "num_items": 3}}
+        )
+        for index, action in enumerate(actions):
+            episode.add_transition(
+                Transition(
+                    observation=Observation(state=states[index]),
+                    action=action,
+                    reward=0.0,
+                    next_observation=Observation(state=states[index + 1]),
+                    done=False,
+                    info=infos[index],
+                )
+            )
+
+        result = self.evaluator.evaluate([episode], "test_agent")
+
+        self.assertAlmostEqual(result.get_skill_score("movement_success_rate"), 0.5)
+        self.assertAlmostEqual(result.get_skill_score("objective_progress"), 1 / 3)
+        self.assertAlmostEqual(result.get_skill_score("collection_success_rate"), 0.5)
+        self.assertAlmostEqual(
+            result.get_skill_score("collection_completion_fraction"), 1 / 3
+        )
+        self.assertEqual(result.get_skill_score("estimated_path_efficiency"), 0.0)
+
+        completed_episode = Episode(
+            environment_config={"parameters": {"grid_size": 5, "num_items": 3}}
+        )
+        observation = Observation(state={"items_remaining": 0})
+        for index in range(30):
+            completed_episode.add_transition(
+                Transition(
+                    observation=observation,
+                    action=Action("wait"),
+                    reward=0.0,
+                    next_observation=observation,
+                    done=index == 29,
+                    info={"goal_reached": index == 29},
+                )
+            )
+
+        completed_result = self.evaluator.evaluate([completed_episode], "test_agent")
+        self.assertAlmostEqual(
+            completed_result.get_skill_score("estimated_path_efficiency"), 0.5
+        )
 
 
 class TestEnvironmentGeneratorValidation(unittest.TestCase):
@@ -369,6 +445,32 @@ class TestEnvironmentGeneratorValidation(unittest.TestCase):
 
         self.assertEqual(configs, current_configs)
         self.assertTrue(generator.generation_history[-1]["used_fallback"])
+
+    def test_mock_adaptation_targets_weak_outcome_metrics(self):
+        metric = "collection_success_rate"
+        current_config = EnvironmentConfig(
+            name="existing_task",
+            description="Existing environment for the navigation task",
+            target_skills=["navigation"],
+        )
+        result = EvaluationResult(
+            agent_id="test_agent",
+            skill_scores=[SkillScore(metric, 0.2, 1.0)],
+            overall_score=0.2,
+        )
+
+        configs = self.generator.adapt_environments(
+            result, [current_config], "Collect items and reach the goal"
+        )
+
+        self.assertIn(current_config, configs)
+        self.assertTrue(any(config.target_skills == [metric] for config in configs))
+        self.assertEqual(
+            self.generator.generation_history[-1]["evaluation_summary"][
+                "weak_metrics"
+            ],
+            [f"{metric}:0.20"],
+        )
 
 
 class TestCurriculumManager(unittest.TestCase):

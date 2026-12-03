@@ -17,8 +17,8 @@ class CurriculumStage:
         stage_id: Unique identifier.
         name: Human-readable name.
         difficulty: Difficulty level.
-        skill_targets: Target skills for this stage.
-        min_scores: Minimum skill scores to advance.
+        skill_targets: Metric targets for this stage (legacy field name).
+        min_scores: Minimum outcome-metric values required to advance.
         environment_configs: Environment configs for this stage.
     """
 
@@ -35,11 +35,11 @@ class CurriculumManager:
 
     The curriculum manager tracks the agent's progress through stages of
     increasing difficulty. It uses evaluation results to determine when
-    the agent is ready to advance and which skills need more focus.
+    the agent is ready to advance and which outcome metrics need more focus.
 
     The curriculum follows these principles:
     1. Start easy, progress gradually
-    2. Focus on weak skills before advancing
+    2. Focus on weak outcome metrics before advancing
     3. Allow regression and re-visiting earlier stages
     4. Adapt difficulty based on performance trends
     """

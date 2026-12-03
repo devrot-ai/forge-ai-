@@ -36,7 +36,7 @@ class PipelineConfig:
 
     Attributes:
         task_description: Description of the overall task.
-        skills: List of skills to train.
+        skills: Task objectives for LLM-generated environments (legacy config key).
         max_cycles: Maximum number of training-adaptation cycles.
         episodes_per_cycle: Episodes to collect per cycle.
         eval_episodes: Episodes for evaluation per cycle.
@@ -84,7 +84,7 @@ class TrainingPipeline:
     The pipeline coordinates:
     - EnvironmentGenerator: Creates and adapts training environments
     - Agent: Learns to solve tasks in environments
-    - Evaluator: Measures performance per skill
+    - Evaluator: Measures observable task outcomes
     - CurriculumManager: Manages progressive difficulty
     - RewardEngine: Computes and shapes rewards
     """
@@ -124,7 +124,7 @@ class TrainingPipeline:
             List of evaluation results from each cycle.
         """
         logger.info(f"Starting training pipeline: {self.config.task_description}")
-        logger.info(f"Skills: {self.config.skills}")
+        logger.info(f"Environment-generation task objectives: {self.config.skills}")
         logger.info(f"Max cycles: {self.config.max_cycles}")
 
         # Phase 1: Initial environment generation
@@ -139,7 +139,9 @@ class TrainingPipeline:
         )
         logger.info(f"Generated {len(self.current_configs)} initial environments")
         for cfg in self.current_configs:
-            logger.info(f"  - {cfg.name} ({cfg.difficulty.value}): {cfg.target_skills}")
+            logger.info(
+                f"  - {cfg.name} ({cfg.difficulty.value}) task objectives: {cfg.target_skills}"
+            )
 
         # Setup curriculum with initial stages
         self._setup_curriculum()
@@ -225,6 +227,10 @@ class TrainingPipeline:
 
     def _setup_curriculum(self) -> None:
         """Setup curriculum stages based on config."""
+        get_metric_names = getattr(self.evaluator, "get_metric_names", None)
+        metric_names = (
+            get_metric_names() if callable(get_metric_names) else self.config.skills
+        )
         difficulties = [
             DifficultyLevel.EASY,
             DifficultyLevel.MEDIUM,
@@ -236,8 +242,8 @@ class TrainingPipeline:
             self.curriculum.add_stage(
                 name=f"{diff.value}_stage",
                 difficulty=diff,
-                skill_targets=self.config.skills,
-                min_scores={skill: 0.3 + i * 0.15 for skill in self.config.skills},
+                skill_targets=metric_names,
+                min_scores={metric: 0.3 + i * 0.15 for metric in metric_names},
             )
 
     def _train_cycle(self) -> List[Episode]:
@@ -336,7 +342,7 @@ class TrainingPipeline:
         weak = result.get_weak_skills()
         if weak:
             logger.info(
-                f"{p}Weak skills: "
+                f"{p}Weak outcome metrics: "
                 f"{', '.join(f'{ss.skill_name}({ss.score:.2f})' for ss in weak)}"
             )
 

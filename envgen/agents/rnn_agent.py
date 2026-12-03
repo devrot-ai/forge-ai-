@@ -419,7 +419,7 @@ class RNNAgent(Agent):
         load_path = (
             path if os.path.isfile(path) else os.path.join(path, f"{self.name}_rnn.pt")
         )
-        state = torch.load(load_path)
+        state = torch.load(load_path, map_location="cpu", weights_only=True)
 
         self.hidden_size = state.get("hidden_size", self.hidden_size)
         self.num_layers = state.get("num_layers", self.num_layers)

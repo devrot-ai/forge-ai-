@@ -2,6 +2,16 @@
 
 Common issues users encounter when working with EnvGen-LLM and how to resolve them.
 
+## Core install and YAML configuration
+
+The core package includes PyYAML for YAML configuration and CLI commands. Install or reinstall the project in the Python environment used to run EnvGen-LLM:
+
+```bash
+pip install -e .
+```
+
+If Python still reports `No module named yaml`, verify that `python` and `pip` refer to the same environment.
+
 ## Missing Optional Dependencies
 
 ### PyTorch not found
@@ -281,12 +291,12 @@ pip install "gymnasium>=0.29" "stable-baselines3>=2.0"
 
 ## General Tips
 
-### Core framework with zero dependencies
+### Core framework without optional dependencies
 
-The core framework works without any optional dependencies. If you just want to run the basic demo:
+The core package installs PyYAML, while neural-network agents, external LLMs, and integrations require optional dependencies. To run the basic demo:
 
 ```bash
-# No extra packages needed
+# Optional packages are not needed for the built-in mock LLM
 python examples/demo_pipeline.py --cycles 3 --episodes 10
 ```
 

@@ -2,13 +2,15 @@
 
 This project teaches AI agents how to learn by having another AI create their training challenges.
 
+**Release status: Alpha (`1.0.0a1`).** The evaluator reports observable task outcomes; its metrics are not validated measures of cognitive skills such as memory or reasoning.
+
 Imagine you want to train a robot to navigate mazes. Normally you would spend days designing those mazes, figuring out how hard they should be, and slowly making them tougher as the robot improves. That is boring and slow.
 
-So instead, we asked a large language model to do it.
+So instead, we ask a large language model to help create them.
 
-You tell the LLM what you want in plain English. It builds a training environment. An agent practices inside it. We score how well the agent did. Then the LLM reads those scores and builds a better, harder environment focused on what the agent struggled with. The whole thing repeats, and the agent gets better every round.
+You tell the LLM what you want in plain English. It builds a training environment. An agent practices inside it. We report task-outcome metrics, then the LLM can use those results to create another environment. The loop supports iterative training, but does not guarantee improvement in every run.
 
-It is like having a personal coach who watches you train, sees where you are weak, and designs the next workout just for you.
+It is like having a personal coach who reviews your results and suggests another workout.
 
 ## How it works
 
@@ -18,11 +20,11 @@ The whole system runs in a loop with four steps.
 
 **Step two: The agent practices.** The agent explores the environment, tries different actions, gets rewards for good moves and penalties for bad ones, and slowly learns what works.
 
-**Step three: We score the agent.** After training, an evaluator checks five skills: navigation, planning, reasoning, memory, and efficiency. Each gets a score from zero to one.
+**Step three: We score observed outcomes.** After training, the evaluator reports movement success, objective progress, collection success, collection completion, and estimated path efficiency. These task-specific metrics are normalized to the range from zero to one.
 
-**Step four: The LLM adapts.** If memory scored low, the LLM creates a bigger maze with hidden shortcuts. If navigation was fine but planning was weak, it adds more obstacles that require thinking ahead.
+**Step four: The LLM adapts.** It can use lower outcome scores to choose a different training scenario. The scores indicate what happened in the evaluated episodes, not why the agent behaved that way or whether a cognitive ability improved.
 
-Then we go back to step one. The agent keeps getting better.
+Then we go back to step one. The agent can continue training; improvement is not guaranteed by the loop.
 
 ```
 LLM creates challenge
@@ -34,7 +36,7 @@ Agent practices
 We score the agent
        |
        v
-LLM sees what was hard and creates a better challenge
+LLM uses outcome feedback to create another challenge
        |
        +----> (repeat)
 ```
@@ -47,7 +49,15 @@ Install the project:
 pip install -e .
 ```
 
-That is enough to run everything with a built-in mock LLM. No API keys needed.
+That installs the core package, including YAML config support, and is enough to run training with the built-in mock LLM. No API keys are needed.
+
+Run the default YAML-backed training command:
+
+```bash
+python -m envgen train --config configs/default.yaml --cycles 1 --episodes 1
+```
+
+`--episodes` sets the training episode budget per cycle, distributed across generated environments; evaluation uses the count in the YAML configuration.
 
 If you want neural network agents or real LLM support, install the extras:
 
@@ -68,22 +78,22 @@ Cycle 1/5
   Environment: Simple Grid Puzzle (Easy)
   Training 20 episodes...
   Evaluation results:
-    Navigation:  0.62
-    Planning:    0.48
-    Reasoning:   0.55
-    Memory:      0.38
-    Efficiency:  0.60
+    Movement success rate:          0.62
+    Objective progress:             0.48
+    Collection success rate:        0.55
+    Collection completion fraction: 0.38
+    Estimated path efficiency:      0.60
 
 Cycle 2/5
   Environment: Medium Grid Puzzle (Medium)
   Training 20 episodes...
   Evaluation results:
-    Navigation:  0.71
-    Planning:    0.55
+    Movement success rate: 0.71
+    Objective progress:    0.55
     ...
 ```
 
-The scores go up because the LLM keeps targeting the agent's weak spots.
+These example values are illustrative; a higher task metric alone does not establish general skill improvement.
 
 To use a real LLM instead of the mock one, just add a flag:
 
@@ -103,7 +113,7 @@ The environment is the gym. It is the actual challenge the agent practices in, l
 
 The agent is the student. It learns by trying actions and getting rewards or penalties.
 
-The evaluator is the teacher. It scores the agent on five different skills after each training round.
+The evaluator reports five task-outcome metrics after each training round; these are not cognitive-skill assessments.
 
 The reward engine shapes what the agent learns by giving points for good behavior and penalties for bad behavior.
 
@@ -186,7 +196,7 @@ GRPO: Learns from groups of similar situations. Good when you want to compare mu
 
 GRPO-Torch: Neural network version of GRPO. Combines both ideas.
 
-RNN/LSTM: Remembers what happened earlier. Has actual memory. Use it for tasks where the past matters, like remembering where items were.
+RNN/LSTM: Maintains a recurrent hidden state across steps. Use it for tasks where earlier observations may matter.
 
 Transformer: Looks at the entire history of what happened all at once. Best for complex tasks with long sequences of events.
 
@@ -275,19 +285,21 @@ python -m envgen optimize-rewards --agent ppo_torch --episodes 10
 
 ## Understanding the scores
 
-When training runs, you will see five skill scores. Here is what each one means.
+When training runs, you will see five task-outcome metrics. They describe the recorded episodes, not validated measures of broader capabilities.
 
-Navigation: Can the agent get from point A to point B without hitting walls?
+`movement_success_rate`: The fraction of move actions that changed the agent's position.
 
-Planning: Does the agent think ahead, or does it just react to what it sees right now?
+`objective_progress`: One for a successful episode; otherwise, the observed reduction in remaining items divided by the configured item count (zero when progress cannot be measured).
 
-Reasoning: Can the agent figure out rules and patterns in the environment?
+`collection_success_rate`: Successful collection actions divided by collection attempts (zero when there were no attempts).
 
-Memory: Does the agent remember what it saw earlier in the episode?
+`collection_completion_fraction`: Successful collection events divided by the configured item count, capped at one.
 
-Efficiency: Does the agent take the shortest path, or does it wander around wasting moves?
+`estimated_path_efficiency`: For successful episodes, a rough configured-path-length estimate divided by actual steps, capped at one; it is not a shortest-path calculation.
 
-Scores range from zero to one. A score of zero point nine means the agent is really good at that skill. A score of zero point three means there is room to improve.
+Each metric ranges from zero to one. The overall score is an uncalibrated average of these metrics and should not be interpreted as a general capability rating.
+
+The `task.skills` values in configuration describe environment-generation objectives for the LLM. They are separate from these evaluator metrics and do not mean the evaluator measures those cognitive skills.
 
 ## Configuration
 
@@ -328,7 +340,7 @@ llm:
 
 This example follows the supported `configs/default.yaml` structure: agent parameters are flat under `agent`, and the LLM backend is selected with `llm.client`. Change these keys to configure a run; explicitly supplied CLI flags override them.
 
-Benchmark environment seeds are fixed for a given base seed, environment, and difficulty. `--seeds` repeats each environment/difficulty pair with additional fixed seeds; the report includes per-seed scores and variability. `--held-out` selects maze, resource, text, CartPole, and multi-agent environments (excluding the default puzzle environment). Use `--baseline random` to compare against a seeded uniform-random policy on the same environment seeds, and `--output` to save the settings and measurements as JSON. For reproducibility with other policies, also configure their own random seeds or deterministic mode when supported.
+Benchmark environment seeds are fixed for a given base seed, environment, and difficulty, and are passed to each environment's random generator. `--seeds` repeats each environment/difficulty pair with additional fixed seeds; the report includes per-seed scores and variability. The runner seeds Python's random module and loaded NumPy/PyTorch generators, and also calls an agent's `set_seed` hook when available. Hardware-specific kernels or custom random sources may still be nondeterministic. `--held-out` selects maze, resource, text, CartPole, and multi-agent environments (excluding the default puzzle environment). Use `--baseline random` to compare against a seeded uniform-random policy on the same environment seeds, and `--output` to save the settings and measurements as JSON.
 
 ## Docker
 
@@ -349,7 +361,7 @@ envgen/                  Main library
   llm/                   LLM integrations
   pipeline/              Training loop
   rewards/               Scoring system
-  evaluators/            Skill measurement
+  evaluators/            Task-outcome metrics
   curriculum/            Difficulty progression
   benchmark/             Comparison tools
   dashboard/             Web UI

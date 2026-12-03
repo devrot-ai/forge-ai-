@@ -2,7 +2,7 @@
 EnvGen-LLM: Self-Improving AI Agents via LLM-Generated Training Environments.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.0a1"
 
 from envgen.agents.base import Agent
 from envgen.curriculum.manager import CurriculumManager

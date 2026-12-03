@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import random
 import statistics
+import sys
 import time
 import zlib
 from pathlib import Path
@@ -99,6 +100,7 @@ def create_env(env_type: str, difficulty: DifficultyLevel, seed: int) -> Environ
             difficulty=difficulty,
             parameters=params,
             max_steps=50,
+            seed=seed,
         )
         from envgen.environments.puzzle_env import PuzzleEnvironment
 
@@ -114,6 +116,7 @@ def create_env(env_type: str, difficulty: DifficultyLevel, seed: int) -> Environ
             difficulty=difficulty,
             parameters=params,
             max_steps=50,
+            seed=seed,
         )
         from envgen.environments.maze_env import MazeEnvironment
 
@@ -128,6 +131,7 @@ def create_env(env_type: str, difficulty: DifficultyLevel, seed: int) -> Environ
             difficulty=difficulty,
             parameters=params,
             max_steps=30,
+            seed=seed,
         )
         from envgen.environments.resource_env import ResourceEnvironment
 
@@ -142,6 +146,7 @@ def create_env(env_type: str, difficulty: DifficultyLevel, seed: int) -> Environ
             difficulty=difficulty,
             parameters=params,
             max_steps=10,
+            seed=seed,
         )
         from envgen.environments.text_env import TextTaskEnvironment
 
@@ -154,6 +159,7 @@ def create_env(env_type: str, difficulty: DifficultyLevel, seed: int) -> Environ
             difficulty=difficulty,
             parameters={},
             max_steps=200,
+            seed=seed,
         )
         from envgen.environments.cartpole_env import CartPoleEnvironment
 
@@ -170,6 +176,7 @@ def create_env(env_type: str, difficulty: DifficultyLevel, seed: int) -> Environ
             difficulty=difficulty,
             parameters=params,
             max_steps=50,
+            seed=seed,
         )
         from envgen.environments.multi_agent_env import MultiAgentEnvironment
 
@@ -434,17 +441,38 @@ class BenchmarkRunner:
     def _run_agent_episodes(
         self, agent: Agent, env_type: str, difficulty: DifficultyLevel, seed: int
     ) -> List[Episode]:
-        """Run one seed's episodes; reset seeded agents when they expose a seed hook."""
-        set_seed = getattr(agent, "set_seed", None)
-        if callable(set_seed):
-            set_seed(seed)
+        """Run one seed's episodes while isolating supported random generators."""
         random_state = random.getstate()
-        random.seed(seed)
+        numpy_module = sys.modules.get("numpy")
+        numpy_state = numpy_module.random.get_state() if numpy_module else None
+        torch_module = sys.modules.get("torch")
+        torch_state = torch_module.get_rng_state() if torch_module else None
+        torch_cuda_states = (
+            torch_module.cuda.get_rng_state_all()
+            if torch_module is not None and torch_module.cuda.is_available()
+            else None
+        )
         try:
+            random.seed(seed)
+            if numpy_module is not None:
+                numpy_module.random.seed(seed % (2**32))
+            if torch_module is not None:
+                torch_module.manual_seed(seed)
+
+            set_seed = getattr(agent, "set_seed", None)
+            if callable(set_seed):
+                set_seed(seed)
+
             env = create_env(env_type, difficulty, seed)
             return [agent.run_episode(env) for _ in range(self.episodes_per_env)]
         finally:
             random.setstate(random_state)
+            if numpy_module is not None:
+                numpy_module.random.set_state(numpy_state)
+            if torch_module is not None:
+                torch_module.set_rng_state(torch_state)
+                if torch_cuda_states is not None:
+                    torch_module.cuda.set_rng_state_all(torch_cuda_states)
 
     def print_summary(self) -> str:
         """Print a formatted summary table of benchmark results.

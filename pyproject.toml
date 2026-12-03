@@ -1,18 +1,16 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "envgen-llm"
-version = "1.0.0"
+version = "1.0.0a1"
 description = "Self-Improving AI Agent Training via LLM-Generated Environments"
 readme = "README.md"
-license = {text = "MIT"}
+license = "MIT"
 authors = [
     {name = "EnvGen-LLM Contributors"}
 ]
-homepage = "https://github.com/envgen-llm/envgen-llm"
-repository = "https://github.com/envgen-llm/envgen-llm"
 keywords = [
     "reinforcement-learning",
     "llm",
@@ -23,7 +21,6 @@ keywords = [
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
@@ -32,7 +29,13 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 requires-python = ">=3.9"
-dependencies = []
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/envgen-llm/envgen-llm"
+Repository = "https://github.com/envgen-llm/envgen-llm"
 
 [project.optional-dependencies]
 llm = [

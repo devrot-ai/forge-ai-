@@ -7,6 +7,27 @@ on:
     branches: [main, master]
 
 jobs:
+  clean-install-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install core package
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+          twine check dist/*
+          python -m pip install dist/*.whl
+
+      - name: Run default YAML-backed training command
+        run: python -m envgen train --config configs/default.yaml --cycles 1 --episodes 1
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -38,7 +59,7 @@ jobs:
 
       - name: Security check with bandit
         run: |
-          bandit -r envgen/ -s B101,B104,B106,B311,B324,B404,B405,B410,B411,B412,B506,B602,B603,B605,B607,B701,B702,B703
+          bandit -r envgen/ -s B101,B104,B106,B311,B324,B404,B405,B411,B412,B506,B602,B603,B605,B607,B701,B702,B703
 
       - name: Run tests with pytest
         run: |
@@ -89,8 +110,11 @@ jobs:
       - name: Install optional dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[torch,gymnasium,llm]"
+          pip install -e ".[torch,gymnasium,llm,dev]"
 
       - name: Verify optional imports
         run: |
           python -c "import anthropic, gymnasium, openai, torch; print('Optional dependencies import successfully')"
+
+      - name: Run tests with optional dependencies
+        run: pytest tests/ -v --tb=short

@@ -15,10 +15,13 @@ Example:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class ExperimentLogger:
@@ -258,4 +261,6 @@ class ExperimentLogger:
             if hasattr(self, "_file") and self._file and not self._file.closed:
                 self.close()
         except Exception:
-            pass
+            logger.debug(
+                "Unable to close experiment logger during cleanup", exc_info=True
+            )

@@ -14,7 +14,7 @@ Get up and running with EnvGen-LLM in under 5 minutes.
 git clone https://github.com/envgen-llm/envgen-llm.git
 cd envgen-llm
 
-# Install in development mode (no external dependencies required)
+# Install the core package, including PyYAML for YAML configuration
 pip install -e .
 ```
 
@@ -65,13 +65,15 @@ Cycle 1/3
   Environment: puzzle_env (difficulty: EASY)
   Training 10 episodes...
   Evaluation:
-    navigation: 0.45
-    planning: 0.32
-    reasoning: 0.28
-    memory: 0.35
-    efficiency: 0.40
+    movement_success_rate: 0.45
+    objective_progress: 0.32
+    collection_success_rate: 0.28
+    collection_completion_fraction: 0.35
+    estimated_path_efficiency: 0.40
   ...
 ```
+
+These are illustrative task-outcome metrics, not validated cognitive-skill scores; the overall score is an uncalibrated average.
 
 ## Customize Your Training
 

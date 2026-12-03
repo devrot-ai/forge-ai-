@@ -1,7 +1,7 @@
-"""Skill-based evaluator for measuring agent performance.
+"""Outcome-based evaluator for measuring agent performance.
 
-This evaluator measures agent performance across multiple skill dimensions
-by analyzing episodes and computing skill-specific scores.
+The historical class name is retained for compatibility, but its scores are
+observable task outcomes rather than validated cognitive-skill measurements.
 """
 
 from __future__ import annotations
@@ -14,16 +14,10 @@ from envgen.utils.types import Episode, EvaluationResult, SkillScore
 
 
 class SkillEvaluator(Evaluator):
-    """Evaluator that measures performance across skill dimensions.
+    """Evaluate observable task outcomes and expose them as normalized metrics.
 
-    Skills measured:
-    - navigation: How efficiently the agent moves through the environment
-    - planning: How well the agent plans toward goals
-    - reasoning: How well the agent makes correct decisions
-    - memory: How well the agent remembers and uses information
-    - efficiency: How few steps the agent uses to complete tasks
-
-    Each skill is scored in [0, 1] based on episode analysis.
+    These measures describe behavior in the evaluated episodes; they do not
+    directly measure capabilities such as planning, reasoning, or memory.
     """
 
     def __init__(
@@ -32,11 +26,11 @@ class SkillEvaluator(Evaluator):
         super().__init__(name, config)
 
         self.skill_names = [
-            "navigation",
-            "planning",
-            "reasoning",
-            "memory",
-            "efficiency",
+            "movement_success_rate",
+            "objective_progress",
+            "collection_success_rate",
+            "collection_completion_fraction",
+            "estimated_path_efficiency",
         ]
 
         # Scoring parameters
@@ -87,7 +81,11 @@ class SkillEvaluator(Evaluator):
         )
 
     def get_skill_names(self) -> List[str]:
-        """Return the list of skill names."""
+        """Return metric names through the legacy skill-names API."""
+        return self.skill_names.copy()
+
+    def get_metric_names(self) -> List[str]:
+        """Return the names of the observable outcome metrics."""
         return self.skill_names.copy()
 
     def _compute_skill_scores(self, episodes: List[Episode]) -> List[SkillScore]:
@@ -122,28 +120,28 @@ class SkillEvaluator(Evaluator):
         if not episode.transitions:
             return 0.0
 
-        if skill == "navigation":
-            return self._score_navigation(episode)
-        elif skill == "planning":
-            return self._score_planning(episode)
-        elif skill == "reasoning":
-            return self._score_reasoning(episode)
-        elif skill == "memory":
-            return self._score_memory(episode)
-        elif skill == "efficiency":
-            return self._score_efficiency(episode)
+        if skill == "movement_success_rate":
+            return self._score_movement_success_rate(episode)
+        elif skill == "objective_progress":
+            return self._score_objective_progress(episode)
+        elif skill == "collection_success_rate":
+            return self._score_collection_success_rate(episode)
+        elif skill == "collection_completion_fraction":
+            return self._score_collection_completion_fraction(episode)
+        elif skill == "estimated_path_efficiency":
+            return self._score_estimated_path_efficiency(episode)
         else:
             return 0.0
 
-    def _score_navigation(self, episode: Episode) -> float:
-        """Score navigation from observed movement outcomes."""
+    def _score_movement_success_rate(self, episode: Episode) -> float:
+        """Return the fraction of move actions that changed the position."""
         moves = [t for t in episode.transitions if t.action.action_type == "move"]
         if not moves:
             return 0.0
         return sum(self._did_move(t) for t in moves) / len(moves)
 
-    def _score_planning(self, episode: Episode) -> float:
-        """Score planning from task completion and measurable task progress."""
+    def _score_objective_progress(self, episode: Episode) -> float:
+        """Return completion or measurable progress toward the item objective."""
         if self._episode_succeeded(episode):
             return 1.0
         if not episode.transitions:
@@ -168,15 +166,15 @@ class SkillEvaluator(Evaluator):
             return 0.0
         return min(1.0, max(0.0, start_remaining - end_remaining) / total_items)
 
-    def _score_reasoning(self, episode: Episode) -> float:
-        """Score reasoning from correct collection attempts."""
+    def _score_collection_success_rate(self, episode: Episode) -> float:
+        """Return the fraction of collection attempts that succeeded."""
         attempts = [t for t in episode.transitions if t.action.action_type == "collect"]
         if not attempts:
             return 0.0
         return sum(self._did_collect(t) for t in attempts) / len(attempts)
 
-    def _score_memory(self, episode: Episode) -> float:
-        """Score memory from the fraction of task items actually collected."""
+    def _score_collection_completion_fraction(self, episode: Episode) -> float:
+        """Return successful collection events divided by the configured item count."""
         if not episode.transitions:
             return 0.0
 
@@ -191,8 +189,8 @@ class SkillEvaluator(Evaluator):
         collected = sum(self._did_collect(t) for t in episode.transitions)
         return min(1.0, collected / max_items)
 
-    def _score_efficiency(self, episode: Episode) -> float:
-        """Score efficiency for completed tasks relative to an estimated path length."""
+    def _score_estimated_path_efficiency(self, episode: Episode) -> float:
+        """Return a rough estimated-path ratio for successfully completed tasks."""
         if not episode.transitions or not self._episode_succeeded(episode):
             return 0.0
 
@@ -203,7 +201,7 @@ class SkillEvaluator(Evaluator):
                 "grid_size", 5
             )
 
-        # Optimal steps ≈ grid_size * num_items (rough estimate)
+        # This is a coarse estimate, not a shortest-path calculation.
         num_items = 3
         if episode.environment_config:
             num_items = episode.environment_config.get("parameters", {}).get(
@@ -218,7 +216,7 @@ class SkillEvaluator(Evaluator):
 
     def _get_raw_skill_value(self, episode: Episode, skill: str) -> float:
         """Get raw outcome counts for a skill."""
-        if skill == "navigation":
+        if skill == "movement_success_rate":
             return float(
                 sum(
                     self._did_move(t)
@@ -226,9 +224,22 @@ class SkillEvaluator(Evaluator):
                     if t.action.action_type == "move"
                 )
             )
-        if skill == "planning":
-            return float(self._episode_succeeded(episode))
-        if skill == "reasoning":
+        if skill == "objective_progress":
+            if not episode.transitions:
+                return 0.0
+            start_remaining = episode.transitions[0].observation.state.get(
+                "items_remaining"
+            )
+            end_remaining = episode.transitions[-1].next_observation.state.get(
+                "items_remaining"
+            )
+            return float(
+                max(0.0, start_remaining - end_remaining)
+                if isinstance(start_remaining, (int, float))
+                and isinstance(end_remaining, (int, float))
+                else self._episode_succeeded(episode)
+            )
+        if skill == "collection_success_rate":
             return float(
                 sum(
                     self._did_collect(t)
@@ -236,9 +247,9 @@ class SkillEvaluator(Evaluator):
                     if t.action.action_type == "collect"
                 )
             )
-        if skill == "memory":
+        if skill == "collection_completion_fraction":
             return float(sum(self._did_collect(t) for t in episode.transitions))
-        if skill == "efficiency":
+        if skill == "estimated_path_efficiency":
             return float(episode.length) if self._episode_succeeded(episode) else 0.0
         return 0.0
 

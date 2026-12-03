@@ -8,6 +8,7 @@ hyperparameter search. They use longer timeouts and fixed seeds for reproducibil
 import json
 import os
 import shutil
+import statistics
 import tempfile
 import unittest
 from functools import partial
@@ -59,6 +60,21 @@ class TestFullPipeline(unittest.TestCase):
             curriculum_manager=curriculum,
             reward_engine=reward_engine,
             env_factory=_env_factory,
+        )
+
+    def test_curriculum_thresholds_match_evaluator_metrics(self):
+        pipeline = self._create_pipeline()
+
+        pipeline._setup_curriculum()
+
+        current_stage = pipeline.curriculum.get_current_stage()
+        self.assertEqual(
+            set(current_stage.min_scores),
+            set(pipeline.evaluator.get_metric_names()),
+        )
+        self.assertEqual(
+            set(current_stage.skill_targets),
+            set(pipeline.evaluator.get_metric_names()),
         )
 
     def test_pipeline_with_mock_llm(self):
@@ -275,7 +291,18 @@ class TestBenchmarkRunnerIntegration(unittest.TestCase):
             [seed_result["seed"] for seed_result in result.baseline_seed_results],
         )
         self.assertIsNotNone(result.baseline_metrics)
-        self.assertGreaterEqual(result.seed_score_std, 0.0)
+        self.assertAlmostEqual(
+            result.seed_score_std,
+            statistics.stdev(
+                seed_result["overall_score"] for seed_result in result.seed_results
+            ),
+        )
+        self.assertAlmostEqual(
+            result.seed_success_std,
+            statistics.stdev(
+                seed_result["success_rate"] for seed_result in result.seed_results
+            ),
+        )
         self.assertIn("overall_score_delta", result.to_dict())
 
         with tempfile.TemporaryDirectory() as output_dir:
@@ -285,7 +312,69 @@ class TestBenchmarkRunnerIntegration(unittest.TestCase):
 
         self.assertEqual(report["settings"]["num_seeds"], 2)
         self.assertEqual(report["results"][0]["seeds"], result.seeds)
+        self.assertEqual(
+            report["results"][0]["seed_score_std"], result.seed_score_std
+        )
         self.assertEqual(report["baseline_agent"]["name"], "random_baseline")
+
+    def test_seeded_benchmark_repeats_identically(self):
+        from envgen.benchmark.runner import BenchmarkRunner
+
+        def run_benchmark():
+            runner = BenchmarkRunner(
+                agent=PPOAgent(name="repeatability_target"),
+                episodes_per_env=2,
+                env_types=["puzzle"],
+                difficulties=[DifficultyLevel.EASY],
+                seed=29,
+                num_seeds=3,
+            )
+            result = runner.run()[0]
+            return result.seed_results, result.seed_score_std, result.overall_score
+
+        self.assertEqual(run_benchmark(), run_benchmark())
+
+    def test_benchmark_seeds_and_restores_loaded_numpy_and_torch(self):
+        try:
+            import numpy as np
+            import torch
+        except ImportError:
+            self.skipTest("NumPy and PyTorch are optional benchmark dependencies")
+
+        from envgen.benchmark.runner import BenchmarkRunner
+
+        class RandomSamplingAgent(PPOAgent):
+            def __init__(self):
+                super().__init__(name="random_sampling")
+                self.samples = []
+
+            def run_episode(self, env):
+                self.samples.append(
+                    (float(np.random.random()), float(torch.rand(1).item()))
+                )
+                return Episode()
+
+        agent = RandomSamplingAgent()
+        runner = BenchmarkRunner(
+            agent=agent,
+            episodes_per_env=1,
+            env_types=["puzzle"],
+            difficulties=[DifficultyLevel.EASY],
+        )
+        np.random.seed(123)
+        torch.manual_seed(123)
+        expected_next = (float(np.random.random()), float(torch.rand(1).item()))
+        np.random.seed(123)
+        torch.manual_seed(123)
+
+        runner._run_agent_episodes(agent, "puzzle", DifficultyLevel.EASY, seed=29)
+        first_sample = agent.samples[-1]
+        self.assertEqual(
+            (float(np.random.random()), float(torch.rand(1).item())), expected_next
+        )
+        runner._run_agent_episodes(agent, "puzzle", DifficultyLevel.EASY, seed=29)
+
+        self.assertEqual(agent.samples[-1], first_sample)
 
     def test_held_out_suite_excludes_default_puzzle_environment(self):
         from envgen.benchmark.runner import HELD_OUT_ENV_TYPES, BenchmarkRunner

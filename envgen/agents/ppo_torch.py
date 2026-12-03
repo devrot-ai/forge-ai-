@@ -516,7 +516,7 @@ class PPOAgentTorch(Agent):
         if not os.path.exists(weights_path):
             raise FileNotFoundError(f"Checkpoint not found: {weights_path}")
 
-        save_data = torch.load(weights_path, map_location="cpu", weights_only=False)
+        save_data = torch.load(weights_path, map_location="cpu", weights_only=True)
 
         # Restore config
         self.name = save_data.get("name", self.name)

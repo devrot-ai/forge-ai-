@@ -2,6 +2,8 @@
 
 **EnvGen-LLM** is a research framework that uses Large Language Models (LLMs) to automatically generate, adapt, and optimize training environments for reinforcement learning agents.
 
+**Release status: Alpha (`1.0.0a1`).** Evaluator scores describe task outcomes and are not validated cognitive-skill assessments.
+
 ## Key Features
 
 - **6 Environment Types**: Puzzle, Maze, Resource, Text, CartPole, Multi-Agent
@@ -71,7 +73,7 @@ envgen-llm/
 │   ├── pipeline/        # Training pipelines
 │   ├── rewards/         # Reward engineering
 │   ├── curriculum/      # Curriculum management
-│   ├── evaluators/      # Performance evaluation
+│   ├── evaluators/      # Task-outcome metrics
 │   ├── benchmark/       # Benchmarking tools
 │   ├── dashboard/       # Web dashboard
 │   ├── config/          # YAML config loader
