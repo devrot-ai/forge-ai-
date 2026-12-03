@@ -34,8 +34,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/envgen-llm/envgen-llm"
-Repository = "https://github.com/envgen-llm/envgen-llm"
+Homepage = "https://github.com/devrot-ai/forge-ai-"
+Repository = "https://github.com/devrot-ai/forge-ai-"
 
 [project.optional-dependencies]
 llm = [
