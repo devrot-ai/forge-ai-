@@ -198,7 +198,7 @@ class CartPoleEnvironment(Environment):
 
         if self.current_step + 1 >= self.max_steps:
             self._done = True
-            info["termination_reason"] = "max_steps"
+            info.setdefault("termination_reason", "max_steps")
 
         # Efficiency bonus for surviving longer
         if self.steps_survived > self.max_steps * 0.8:
