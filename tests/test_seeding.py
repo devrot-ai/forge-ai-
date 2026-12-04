@@ -101,6 +101,32 @@ class TestTrainingSeeding(unittest.TestCase):
         self.assertEqual(first_resources, second_resources)
         self.assertEqual(first_reward, second_reward)
 
+    def test_resource_collection_total_tracks_actual_resource_increase(self):
+        config = EnvironmentConfig(
+            name="resource_accounting_test",
+            description="Test collection accounting at the resource cap",
+            parameters={
+                "num_resource_types": 1,
+                "num_tasks": 1,
+                "initial_resources": 9.9,
+                "max_resources": 10.0,
+                "collection_rate": 100.0,
+                "scarcity": 0.0,
+                "noise_level": 0.0,
+            },
+            seed=42,
+        )
+        env = ResourceEnvironment(config)
+        env.reset()
+        initial_resources = dict(env.resources)
+
+        env.step(Action("collect", {}))
+
+        actual_collected = sum(
+            env.resources[name] - initial_resources[name] for name in env.resource_names
+        )
+        self.assertAlmostEqual(env.total_collected, actual_collected)
+
     def test_training_config_reads_optional_seed(self):
         config = ConfigLoader().get_training_config({"training": {"seed": 42}})
 

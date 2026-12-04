@@ -201,10 +201,11 @@ class ResourceEnvironment(Environment):
             # Collection is stochastic
             if self._rng.random() > self.scarcity:
                 amount = self.collection_rate * self._rng.uniform(0.5, 1.5)
-                self.resources[rname] = min(
-                    self.resources[rname] + amount, self.max_resources
+                actual_amount = min(
+                    amount, max(0.0, self.max_resources - self.resources[rname])
                 )
-                self.total_collected += amount
+                self.resources[rname] += actual_amount
+                self.total_collected += actual_amount
                 reward += 0.05
             else:
                 # Scarcity: failed to collect
