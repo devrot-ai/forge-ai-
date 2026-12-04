@@ -13,6 +13,7 @@ Skills trained:
 
 from __future__ import annotations
 
+import math
 import random
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -53,7 +54,20 @@ class TextTaskEnvironment(Environment):
         self.num_choices: int = params.get("num_choices", 4)
         self.allow_hints: bool = params.get("allow_hints", True)
         self.hint_penalty: float = params.get("hint_penalty", 0.5)
-        self.complexity: float = params.get("complexity", 0.3)
+        self.complexity: Optional[float] = params.get("complexity")
+        if self.complexity is not None:
+            try:
+                is_valid_complexity = (
+                    not isinstance(self.complexity, bool)
+                    and isinstance(self.complexity, (int, float))
+                    and math.isfinite(self.complexity)
+                    and 0 <= self.complexity <= 1
+                )
+            except OverflowError:
+                is_valid_complexity = False
+            if not is_valid_complexity:
+                raise ValueError("complexity must be a finite number between 0 and 1")
+            self.complexity = float(self.complexity)
 
         # Current puzzle state
         self.current_question: str = ""
@@ -178,16 +192,18 @@ class TextTaskEnvironment(Environment):
         else:
             task_type = self.task_type
 
-        # Determine difficulty-based complexity
-        difficulty = self.config.difficulty
-        if difficulty == DifficultyLevel.EASY:
-            complexity = 0.25
-        elif difficulty == DifficultyLevel.MEDIUM:
-            complexity = 0.5
-        elif difficulty == DifficultyLevel.HARD:
-            complexity = 0.75
-        else:  # EXPERT
-            complexity = 1.0
+        # Use configured complexity when provided; otherwise derive it from difficulty.
+        complexity = self.complexity
+        if complexity is None:
+            difficulty = self.config.difficulty
+            if difficulty == DifficultyLevel.EASY:
+                complexity = 0.25
+            elif difficulty == DifficultyLevel.MEDIUM:
+                complexity = 0.5
+            elif difficulty == DifficultyLevel.HARD:
+                complexity = 0.75
+            else:  # EXPERT
+                complexity = 1.0
 
         # Generate puzzle based on type
         if task_type == "arithmetic":

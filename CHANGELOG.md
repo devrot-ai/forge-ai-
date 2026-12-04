@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resource task generation and collection now honor each environment's configured seed.
 - Resource collection totals now reflect the actual amount added when storage is nearly full.
 - Resource environments reject invalid counts, capacities, collection rates, and probability values.
+- Text puzzle generation honors an explicit complexity setting and rejects values outside the supported range.
 
 ## [1.0.0a1] - 2026-12-03
 
