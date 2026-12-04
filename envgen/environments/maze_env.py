@@ -12,7 +12,6 @@ Skills trained:
 
 from __future__ import annotations
 
-import random
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from envgen.environments.base import Environment, EnvironmentConfig
@@ -81,7 +80,7 @@ class MazeEnvironment(Environment):
 
             if neighbors:
                 # Choose a random unvisited neighbor
-                next_cell = random.choice(neighbors)
+                next_cell = self._rng.choice(neighbors)
                 # Remove wall between current and next
                 wall_x = (current[0] + next_cell[0]) // 2
                 wall_y = (current[1] + next_cell[1]) // 2
@@ -96,8 +95,8 @@ class MazeEnvironment(Environment):
             self.maze_width * self.maze_height * (1 - self.complexity) * 0.1
         )
         for _ in range(num_extra):
-            x = random.randint(1, self.maze_width - 2)
-            y = random.randint(1, self.maze_height - 2)
+            x = self._rng.randint(1, self.maze_width - 2)
+            y = self._rng.randint(1, self.maze_height - 2)
             if self.maze[x][y] == 1:
                 # Check if removing this wall connects two open cells
                 open_neighbors = 0

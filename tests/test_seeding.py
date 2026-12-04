@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 from envgen.config.loader import ConfigLoader
 from envgen.environments.base import EnvironmentConfig
+from envgen.environments.maze_env import MazeEnvironment
 from envgen.pipeline.multi_agent_trainer import MultiAgentPipeline
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
 
@@ -25,6 +26,31 @@ class TestTrainingSeeding(unittest.TestCase):
         seed_everything(42)
 
         self.assertEqual(random.random(), first_value)
+
+    def test_maze_generation_uses_environment_seed(self):
+        config = EnvironmentConfig(
+            name="seeded_maze",
+            description="Test seeded maze generation",
+            parameters={"maze_width": 11, "maze_height": 11},
+        )
+        first_env = MazeEnvironment(config)
+        second_env = MazeEnvironment(config)
+        first_env.seed(42)
+        second_env.seed(42)
+
+        previous_random_state = random.getstate()
+        try:
+            random.seed(1)
+            first_env.reset()
+            first_maze = [row.copy() for row in first_env.maze]
+
+            random.seed(2)
+            second_env.reset()
+            second_maze = [row.copy() for row in second_env.maze]
+        finally:
+            random.setstate(previous_random_state)
+
+        self.assertEqual(first_maze, second_maze)
 
     def test_training_config_reads_optional_seed(self):
         config = ConfigLoader().get_training_config({"training": {"seed": 42}})
