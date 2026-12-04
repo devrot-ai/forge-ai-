@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 from envgen.agents.base import Agent
 from envgen.environments.base import Environment, EnvironmentConfig
 from envgen.evaluators.base import Evaluator
+from envgen.utils.seeding import seed_everything
 from envgen.utils.types import (
     Action,
     DifficultyLevel,
@@ -45,7 +46,7 @@ class MultiAgentPipeline:
     Args:
         num_agents: Number of agents to train simultaneously.
         mode: Training mode — "competitive" or "cooperative".
-        config: Pipeline configuration dict.
+        config: Pipeline configuration dictionary with an optional seed.
         agents: List of agent instances (one per agent slot).
         env_factory: Callable that creates environment instances.
         evaluator: Evaluator for measuring agent performance.
@@ -91,6 +92,7 @@ class MultiAgentPipeline:
         self.curriculum = curriculum_manager
         self.reward_engine = reward_engine
         self.experiment_logger = experiment_logger
+        self._seed_initialized = False
 
         # Per-agent episode storage
         self.agent_episodes: List[List[Episode]] = [[] for _ in range(num_agents)]
@@ -103,7 +105,21 @@ class MultiAgentPipeline:
 
     def _create_environment(self) -> Environment:
         """Create a new environment instance."""
-        return self.env_factory()
+        seed = self.config.get("seed")
+        if seed is not None:
+            seed = int(seed)
+            if not self._seed_initialized:
+                seed_everything(seed)
+                for index, agent in enumerate(self.agents):
+                    set_seed = getattr(agent, "set_seed", None)
+                    if callable(set_seed):
+                        set_seed(seed + index)
+                self._seed_initialized = True
+
+        env = self.env_factory()
+        if seed is not None:
+            env.seed(seed + len(self.history) * 10_000)
+        return env
 
     def _collect_episode(
         self, env: Environment, max_steps: int = 100

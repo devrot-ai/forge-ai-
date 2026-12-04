@@ -3,9 +3,11 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 from envgen.config.loader import ConfigLoader
 from envgen.environments.base import EnvironmentConfig
+from envgen.pipeline.multi_agent_trainer import MultiAgentPipeline
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
 
 
@@ -61,6 +63,30 @@ class TestTrainingSeeding(unittest.TestCase):
         pipeline._assign_environment_seeds(configs, cycle_index=1)
 
         self.assertEqual([config.seed for config in configs], [10042, 10043])
+
+    def test_multi_agent_pipeline_seeds_agents_and_cycle_environments(self):
+        agents = [Mock(), Mock()]
+        environments = [Mock(), Mock()]
+        env_factory = Mock(side_effect=environments)
+        pipeline = MultiAgentPipeline(
+            num_agents=2,
+            mode="cooperative",
+            config={"seed": 42},
+            agents=agents,
+            env_factory=env_factory,
+            evaluator=Mock(),
+            curriculum_manager=None,
+            reward_engine=None,
+        )
+
+        pipeline._create_environment()
+        pipeline.history.append({})
+        pipeline._create_environment()
+
+        agents[0].set_seed.assert_called_once_with(42)
+        agents[1].set_seed.assert_called_once_with(43)
+        environments[0].seed.assert_called_once_with(42)
+        environments[1].seed.assert_called_once_with(10_042)
 
 
 if __name__ == "__main__":
