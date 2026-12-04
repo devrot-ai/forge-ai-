@@ -183,6 +183,22 @@ class TestMultiAgentEnvironment(unittest.TestCase):
         self.assertEqual(env.winner, "team")
         self.assertEqual([info["result"] for info in infos], ["complete", "complete"])
 
+    def test_single_agent_step_stops_at_configured_step_limit(self):
+        env = MultiAgentEnvironment(
+            EnvironmentConfig(
+                name="single_step_limit",
+                description="Test standard step limit boundary",
+                max_steps=1,
+                parameters={"num_items": 2, "target_count": 2},
+            )
+        )
+        env.reset()
+
+        _, _, done, _ = env.step(Action("noop"))
+
+        self.assertTrue(done)
+        self.assertEqual(env.step_count, 1)
+
 
 class TestMultiAgentPipeline(unittest.TestCase):
     def test_collect_episode_records_joint_actions_and_agent_specific_results(self):

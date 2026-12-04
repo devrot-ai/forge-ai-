@@ -249,7 +249,7 @@ class MultiAgentEnvironment(Environment):
                 info["result"] = "lose"
             self._done = True
 
-        if self.current_step >= self.max_steps:
+        if self.current_step + 1 >= self.max_steps:
             self._done = True
             if self.winner is None:
                 if self.agent_inventory > self.opponent_inventory:
