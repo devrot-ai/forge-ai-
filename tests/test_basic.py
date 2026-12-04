@@ -96,6 +96,20 @@ class TestOllamaClient(unittest.TestCase):
 class TestPuzzleEnvironment(unittest.TestCase):
     """Test the puzzle environment."""
 
+    def test_max_steps_must_be_a_positive_integer(self):
+        for max_steps in (0, -1, 1.5, True):
+            with self.subTest(max_steps=max_steps):
+                config = EnvironmentConfig(
+                    name="invalid_step_limit",
+                    description="Reject invalid episode step limits",
+                    max_steps=max_steps,
+                )
+
+                with self.assertRaisesRegex(
+                    ValueError, "max_steps must be a positive integer"
+                ):
+                    PuzzleEnvironment(config)
+
     def setUp(self):
         self.cfg = EnvironmentConfig(
             name="test_puzzle",

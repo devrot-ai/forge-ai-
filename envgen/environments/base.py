@@ -76,6 +76,13 @@ class Environment(abc.ABC):
     """
 
     def __init__(self, config: EnvironmentConfig):
+        if (
+            isinstance(config.max_steps, bool)
+            or not isinstance(config.max_steps, int)
+            or config.max_steps <= 0
+        ):
+            raise ValueError("max_steps must be a positive integer")
+
         self.config = config
         self.current_step: int = 0
         self._done: bool = False

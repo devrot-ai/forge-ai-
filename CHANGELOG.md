@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-agent training now records player-specific observations and rewards for joint-action environments, and uses separate episodes for standard environments so every recorded action is executed.
 - Simultaneous same-tile item pickups no longer favor the first player in action order; contested items remain available.
 - CartPole episodes now terminate on the configured final step instead of allowing one extra action.
+- Environments reject non-positive or non-integer episode step limits.
 
 ## [1.0.0a1] - 2026-12-03
 
