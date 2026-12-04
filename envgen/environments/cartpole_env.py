@@ -196,7 +196,7 @@ class CartPoleEnvironment(Environment):
             info["termination_reason"] = "cart_out_of_bounds"
             self._done = True
 
-        if self.current_step >= self.max_steps:
+        if self.current_step + 1 >= self.max_steps:
             self._done = True
             info["termination_reason"] = "max_steps"
 
