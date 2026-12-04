@@ -10,7 +10,6 @@ Requires: pip install gymnasium numpy
 from __future__ import annotations
 
 import logging
-import random
 from typing import Any, Dict, Optional, Tuple, Union
 
 import numpy as np
@@ -260,10 +259,7 @@ class GymnasiumEnvironment(_GymBase):
         """
         if seed is not None:
             self._np_random = np.random.default_rng(seed)
-            random.seed(seed)
-            # Set seed on underlying environment if possible
-            if hasattr(self._env, "_rng"):
-                self._env._rng.seed(seed)
+            self._env.seed(seed)
         return [seed] if seed is not None else []
 
     @property

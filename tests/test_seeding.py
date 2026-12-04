@@ -9,7 +9,9 @@ from unittest.mock import Mock, patch
 
 from envgen.config.loader import ConfigLoader
 from envgen.environments.base import EnvironmentConfig
+from envgen.environments.gymnasium_wrapper import GymnasiumEnvironment
 from envgen.environments.maze_env import MazeEnvironment
+from envgen.environments.puzzle_env import PuzzleEnvironment
 from envgen.environments.resource_env import ResourceEnvironment
 from envgen.pipeline.multi_agent_trainer import MultiAgentPipeline
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
@@ -28,6 +30,22 @@ class TestTrainingSeeding(unittest.TestCase):
         seed_everything(42)
 
         self.assertEqual(random.random(), first_value)
+
+    def test_gymnasium_seed_does_not_change_global_python_random_state(self):
+        config = EnvironmentConfig(name="seeded_puzzle", description="seed test")
+        env = GymnasiumEnvironment(PuzzleEnvironment(config))
+        previous_random_state = random.getstate()
+        try:
+            random.seed(123)
+            expected_value = random.random()
+
+            random.seed(123)
+            env.seed(7)
+            actual_value = random.random()
+        finally:
+            random.setstate(previous_random_state)
+
+        self.assertEqual(actual_value, expected_value)
 
     def test_maze_generation_uses_environment_seed(self):
         config = EnvironmentConfig(
