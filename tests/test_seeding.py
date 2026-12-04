@@ -248,5 +248,48 @@ class TestTrainingSeeding(unittest.TestCase):
         environments[1].seed.assert_called_once_with(10_042)
 
 
+class TestPuzzleGridConfiguration(unittest.TestCase):
+    def test_invalid_grid_capacity_is_rejected(self):
+        invalid_parameters = (
+            {"grid_size": 1},
+            {"grid_size": 2.5},
+            {"grid_size": True},
+            {"grid_size": 3, "num_items": -1},
+            {"grid_size": 3, "num_items": 1.5},
+            {"grid_size": 3, "num_obstacles": True},
+            {"grid_size": 2, "num_items": 2, "num_obstacles": 1},
+            {"grid_size": 3, "num_items": 7, "num_obstacles": 1},
+        )
+
+        for parameters in invalid_parameters:
+            with self.subTest(parameters=parameters):
+                config = EnvironmentConfig(
+                    name="invalid_puzzle_capacity",
+                    description="Reject puzzle configurations with insufficient cells",
+                    parameters=parameters,
+                )
+
+                with self.assertRaises(ValueError):
+                    PuzzleEnvironment(config)
+
+    def test_reset_places_all_items_and_obstacles_at_capacity(self):
+        config = EnvironmentConfig(
+            name="full_puzzle_grid",
+            description="Place all requested items and obstacles",
+            parameters={
+                "grid_size": 3,
+                "num_items": 4,
+                "num_obstacles": 3,
+            },
+            seed=42,
+        )
+        env = PuzzleEnvironment(config)
+
+        env.reset()
+
+        self.assertEqual(len(env.items), env.num_items)
+        self.assertEqual(len(env.obstacles), env.num_obstacles)
+
+
 if __name__ == "__main__":
     unittest.main()

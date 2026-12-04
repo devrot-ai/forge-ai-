@@ -46,6 +46,26 @@ class PuzzleEnvironment(Environment):
         self.scaffolding: bool = params.get("scaffolding", False)
         self.hint_frequency: float = params.get("hint_frequency", 0.0)
 
+        if (
+            isinstance(self.grid_size, bool)
+            or not isinstance(self.grid_size, int)
+            or self.grid_size < 2
+        ):
+            raise ValueError("grid_size must be an integer of at least 2")
+        for name, value in (
+            ("num_items", self.num_items),
+            ("num_obstacles", self.num_obstacles),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+
+        available_cells = self.grid_size * self.grid_size - 2
+        if self.num_items + self.num_obstacles > available_cells:
+            raise ValueError(
+                "num_items and num_obstacles must fit in the grid alongside the "
+                "start and goal cells"
+            )
+
         # Grid state
         self.grid: List[List[str]] = []
         self.agent_pos: Tuple[int, int] = (0, 0)
@@ -189,43 +209,29 @@ class PuzzleEnvironment(Environment):
         )
         self.grid[self.goal_pos[0]][self.goal_pos[1]] = "G"
 
-        # Place items
-        item_types = ["key", "gem", "coin", "token", "artifact"]
-        placed = 0
-        attempts = 0
-        while placed < self.num_items and attempts < 100:
-            y = self._rng.randint(0, self.grid_size - 1)
-            x = self._rng.randint(0, self.grid_size - 1)
-            pos = (y, x)
-            if (
-                pos != (0, 0)
-                and pos != self.goal_pos
-                and pos not in self.items
-                and pos not in self.obstacles
-            ):
-                item_type = item_types[placed % len(item_types)]
-                self.items[pos] = item_type
-                self.grid[y][x] = item_type[0].upper()
-                placed += 1
-            attempts += 1
+        # Place items and obstacles without replacement so every accepted
+        # configuration is fully populated.
+        available_positions = [
+            (y, x)
+            for y in range(self.grid_size)
+            for x in range(self.grid_size)
+            if (y, x) != (0, 0) and (y, x) != self.goal_pos
+        ]
+        self._rng.shuffle(available_positions)
 
-        # Place obstacles
-        placed_obs = 0
-        attempts = 0
-        while placed_obs < self.num_obstacles and attempts < 100:
-            y = self._rng.randint(0, self.grid_size - 1)
-            x = self._rng.randint(0, self.grid_size - 1)
-            pos = (y, x)
-            if (
-                pos != (0, 0)
-                and pos != self.goal_pos
-                and pos not in self.items
-                and pos not in self.obstacles
-            ):
-                self.obstacles.add(pos)
-                self.grid[y][x] = "#"
-                placed_obs += 1
-            attempts += 1
+        item_types = ["key", "gem", "coin", "token", "artifact"]
+        item_positions = available_positions[: self.num_items]
+        for index, (y, x) in enumerate(item_positions):
+            item_type = item_types[index % len(item_types)]
+            self.items[(y, x)] = item_type
+            self.grid[y][x] = item_type[0].upper()
+
+        obstacle_positions = available_positions[
+            self.num_items : self.num_items + self.num_obstacles
+        ]
+        for y, x in obstacle_positions:
+            self.obstacles.add((y, x))
+            self.grid[y][x] = "#"
 
     def _get_cell(self, y: int, x: int) -> str:
         """Get the cell content at position (y, x)."""
@@ -252,24 +258,25 @@ class PuzzleEnvironment(Environment):
             dx = 1
         # "stay" means no movement
 
+        old_pos = self.agent_pos
         ny, nx = self.agent_pos[0] + dy, self.agent_pos[1] + dx
 
         # Check bounds and obstacles
         if 0 <= ny < self.grid_size and 0 <= nx < self.grid_size:
             if (ny, nx) not in self.obstacles:
+                old_dist = abs(old_pos[0] - self.goal_pos[0]) + abs(
+                    old_pos[1] - self.goal_pos[1]
+                )
+                is_new_cell = (ny, nx) not in self.visited
                 self.agent_pos = (ny, nx)
                 self.visited.add(self.agent_pos)
 
                 # Reward for visiting new cells (exploration)
-                if len(self.visited) > info.get("prev_visited", 0):
+                if is_new_cell:
                     reward += 0.1
                     skills.append("navigation")
 
                 # Reward for moving toward goal (planning)
-                old_dist = abs(self.agent_pos[0] - self.goal_pos[0]) + abs(
-                    self.agent_pos[1] - self.goal_pos[1]
-                )
-                # Already updated agent_pos, so compute new distance
                 new_dist = abs(ny - self.goal_pos[0]) + abs(nx - self.goal_pos[1])
                 if new_dist < old_dist:
                     reward += 0.05

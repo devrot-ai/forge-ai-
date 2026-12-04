@@ -146,6 +146,29 @@ class TestPuzzleEnvironment(unittest.TestCase):
         self.assertIsInstance(reward, float)
         self.assertIsInstance(done, bool)
 
+    def test_move_toward_goal_receives_planning_reward(self):
+        self.env.agent_pos = (1, 1)
+        self.env.goal_pos = (1, 3)
+        self.env.obstacles.clear()
+        self.env.visited = {(1, 1)}
+
+        reward, _, skills = self.env._handle_move("right")
+
+        self.assertAlmostEqual(reward, 0.15)
+        self.assertIn("navigation", skills)
+        self.assertIn("planning", skills)
+
+    def test_revisiting_a_cell_does_not_receive_exploration_reward(self):
+        self.env.agent_pos = (1, 1)
+        self.env.goal_pos = (0, 0)
+        self.env.obstacles.clear()
+        self.env.visited = {(1, 1), (1, 2)}
+
+        reward, _, skills = self.env._handle_move("right")
+
+        self.assertEqual(reward, 0.0)
+        self.assertNotIn("navigation", skills)
+
     def test_render(self):
         self.env.reset()
         rendered = self.env.render()
