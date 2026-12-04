@@ -43,7 +43,12 @@ class TestMultiAgentEnvironment(unittest.TestCase):
             EnvironmentConfig(
                 name="cooperative_test",
                 description="Test shared rewards",
-                parameters={"grid_width": 4, "grid_height": 4, "num_items": 2},
+                parameters={
+                    "grid_width": 4,
+                    "grid_height": 4,
+                    "num_items": 2,
+                    "target_count": 2,
+                },
             )
         )
         env.reset()
@@ -64,6 +69,48 @@ class TestMultiAgentEnvironment(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Expected actions for 2 players"):
             env.step_agents([Action("noop")])
+
+    def test_invalid_grid_and_item_configurations_fail_fast(self):
+        invalid_configurations = [
+            ({"grid_width": 0}, "grid_width must be a positive integer"),
+            (
+                {
+                    "grid_width": 1,
+                    "grid_height": 2,
+                    "num_items": 1,
+                    "target_count": 1,
+                },
+                "at least 3 cells",
+            ),
+            ({"num_items": -1}, "num_items must be non-negative"),
+            ({"num_items": 2.5}, "num_items must be an integer"),
+            (
+                {"num_items": 2, "target_count": 3},
+                "target_count must be between 1 and num_items",
+            ),
+        ]
+
+        for parameters, message in invalid_configurations:
+            with self.subTest(parameters=parameters):
+                with self.assertRaisesRegex(ValueError, message):
+                    MultiAgentEnvironment(
+                        EnvironmentConfig(
+                            name="invalid_config",
+                            description="Reject impossible grid configuration",
+                            parameters=parameters,
+                        )
+                    )
+
+    def test_default_target_is_capped_by_custom_item_count(self):
+        env = MultiAgentEnvironment(
+            EnvironmentConfig(
+                name="custom_items",
+                description="Use a reachable default target",
+                parameters={"num_items": 2},
+            )
+        )
+
+        self.assertEqual(env.target_count, 2)
 
     def test_joint_moves_are_resolved_without_order_dependent_collisions(self):
         env = MultiAgentEnvironment(

@@ -102,6 +102,37 @@ class MultiAgentEnvironment(Environment):
         self.visibility_range = params.get("visibility_range", self.visibility_range)
         self.cooperation_mode: bool = params.get("cooperation_mode", False)
 
+        for name, value in (
+            ("grid_width", self.grid_width),
+            ("grid_height", self.grid_height),
+            ("num_items", self.num_items),
+            ("target_count", self.target_count),
+            ("visibility_range", self.visibility_range),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer")
+
+        if "target_count" not in params:
+            self.target_count = min(self.target_count, self.num_items)
+
+        if self.grid_width <= 0:
+            raise ValueError("grid_width must be a positive integer")
+        if self.grid_height <= 0:
+            raise ValueError("grid_height must be a positive integer")
+        if self.num_items < 0:
+            raise ValueError("num_items must be non-negative")
+        if self.target_count < 1 or self.target_count > self.num_items:
+            raise ValueError("target_count must be between 1 and num_items")
+        if self.visibility_range < 0:
+            raise ValueError("visibility_range must be non-negative")
+
+        required_cells = self.num_items + 2
+        if self.grid_width * self.grid_height < required_cells:
+            raise ValueError(
+                "Grid must have at least "
+                f"{required_cells} cells to place two players and all items"
+            )
+
         # State variables
         self.agent_pos: Tuple[int, int] = (0, 0)
         self.opponent_pos: Tuple[int, int] = (0, 0)
