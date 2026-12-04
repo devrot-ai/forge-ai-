@@ -13,7 +13,6 @@ Skills trained:
 
 from __future__ import annotations
 
-import random
 from typing import Any, Dict, List, Optional
 
 from envgen.environments.base import Environment, EnvironmentConfig
@@ -64,12 +63,12 @@ class ResourceEnvironment(Environment):
             requirements = {}
             total_cost = 0.0
             for rname in self.resource_names:
-                cost = random.uniform(0.5, 2.0) * (1 + i * 0.2)
+                cost = self._rng.uniform(0.5, 2.0) * (1 + i * 0.2)
                 requirements[rname] = cost
                 total_cost += cost
 
             # Reward scales with task difficulty
-            reward = total_cost * random.uniform(1.5, 3.0)
+            reward = total_cost * self._rng.uniform(1.5, 3.0)
 
             self.tasks.append(
                 {
@@ -200,8 +199,8 @@ class ResourceEnvironment(Environment):
 
         for rname in self.resource_names:
             # Collection is stochastic
-            if random.random() > self.scarcity:
-                amount = self.collection_rate * random.uniform(0.5, 1.5)
+            if self._rng.random() > self.scarcity:
+                amount = self.collection_rate * self._rng.uniform(0.5, 1.5)
                 self.resources[rname] = min(
                     self.resources[rname] + amount, self.max_resources
                 )

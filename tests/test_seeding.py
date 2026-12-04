@@ -10,8 +10,10 @@ from unittest.mock import Mock, patch
 from envgen.config.loader import ConfigLoader
 from envgen.environments.base import EnvironmentConfig
 from envgen.environments.maze_env import MazeEnvironment
+from envgen.environments.resource_env import ResourceEnvironment
 from envgen.pipeline.multi_agent_trainer import MultiAgentPipeline
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
+from envgen.utils.types import Action
 
 train_module = import_module("envgen.cli.train")
 
@@ -51,6 +53,35 @@ class TestTrainingSeeding(unittest.TestCase):
             random.setstate(previous_random_state)
 
         self.assertEqual(first_maze, second_maze)
+
+    def test_resource_environment_uses_environment_seed(self):
+        config = EnvironmentConfig(
+            name="seeded_resources",
+            description="Test seeded resource generation and collection",
+            seed=42,
+        )
+        first_env = ResourceEnvironment(config)
+        second_env = ResourceEnvironment(config)
+
+        previous_random_state = random.getstate()
+        try:
+            random.seed(1)
+            first_env.reset()
+            _, first_reward, _, _ = first_env.step(Action("collect", {}))
+            first_tasks = first_env.tasks
+            first_resources = first_env.resources.copy()
+
+            random.seed(2)
+            second_env.reset()
+            _, second_reward, _, _ = second_env.step(Action("collect", {}))
+            second_tasks = second_env.tasks
+            second_resources = second_env.resources.copy()
+        finally:
+            random.setstate(previous_random_state)
+
+        self.assertEqual(first_tasks, second_tasks)
+        self.assertEqual(first_resources, second_resources)
+        self.assertEqual(first_reward, second_reward)
 
     def test_training_config_reads_optional_seed(self):
         config = ConfigLoader().get_training_config({"training": {"seed": 42}})

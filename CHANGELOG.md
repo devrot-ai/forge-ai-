@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CartPole episodes now terminate on the configured final step instead of allowing one extra action.
 - CartPole reports physical failure reasons when they coincide with the final allowed step.
 - Environments reject non-positive or non-integer episode step limits.
+- Resource task generation and collection now honor each environment's configured seed.
 
 ## [1.0.0a1] - 2026-12-03
 
