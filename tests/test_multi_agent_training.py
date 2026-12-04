@@ -70,6 +70,26 @@ class TestMultiAgentEnvironment(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Expected actions for 2 players"):
             env.step_agents([Action("noop")])
 
+    def test_simultaneous_contested_collection_does_not_favor_player_order(self):
+        env = MultiAgentEnvironment(
+            EnvironmentConfig(
+                name="contested_collection",
+                description="Test simultaneous attempts to collect one item",
+                parameters={"grid_width": 4, "grid_height": 4, "num_items": 1},
+            )
+        )
+        env.reset()
+        env.agent_pos = env.opponent_pos = (1, 1)
+        env.items = [(1, 1)]
+
+        _, _, done, infos = env.step_agents([Action("collect"), Action("collect")])
+
+        self.assertFalse(done)
+        self.assertEqual([env.agent_inventory, env.opponent_inventory], [0, 0])
+        self.assertEqual(env.items, [(1, 1)])
+        self.assertEqual([info["collected"] for info in infos], [False, False])
+        self.assertEqual([info["contested"] for info in infos], [True, True])
+
     def test_invalid_grid_and_item_configurations_fail_fast(self):
         invalid_configurations = [
             ({"grid_width": 0}, "grid_width must be a positive integer"),

@@ -40,6 +40,7 @@ In competitive mode, agents compete for resources:
 - Each agent receives inverse rewards (one's gain is another's loss)
 - First agent to collect target items wins
 - Opponent uses heuristic AI or a second trained agent
+- If both agents attempt to collect the same item from the same tile in one turn, the pickup is contested: neither collects it, and it remains available.
 
 ### Cooperative Mode
 

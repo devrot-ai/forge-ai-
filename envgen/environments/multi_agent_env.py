@@ -314,13 +314,25 @@ class MultiAgentEnvironment(Environment):
                 infos[player_index]["collision"] = True
 
         self.agent_pos, self.opponent_pos = positions
+        contested_positions = set()
+        if (
+            actions[0].action_type == actions[1].action_type == "collect"
+            and positions[0] == positions[1]
+            and positions[0] in self.items
+        ):
+            contested_positions.add(positions[0])
+
         for player_index, action in enumerate(actions):
             if action.action_type == "collect":
                 position = positions[player_index]
                 inventory_attribute = (
                     "agent_inventory" if player_index == 0 else "opponent_inventory"
                 )
-                if position in self.items:
+                if position in contested_positions:
+                    rewards[player_index] -= 0.2
+                    infos[player_index]["collected"] = False
+                    infos[player_index]["contested"] = True
+                elif position in self.items:
                     self.items.remove(position)
                     setattr(
                         self,
