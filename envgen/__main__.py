@@ -22,7 +22,7 @@ def main():
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     # Train command
-    subparsers.add_parser("train", help="Run training pipeline")
+    subparsers.add_parser("train", help="Run training pipeline", add_help=False)
     # Benchmark command
     subparsers.add_parser(
         "benchmark", help="Run standardized benchmark", add_help=False

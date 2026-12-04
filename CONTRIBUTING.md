@@ -6,8 +6,8 @@ Thank you for your interest in contributing! This document provides guidelines f
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/envgen-llm/envgen-llm.git
-   cd envgen-llm
+   git clone https://github.com/devrot-ai/forge-ai-.git
+   cd forge-ai-
    ```
 
 2. Install in development mode with all dependencies:

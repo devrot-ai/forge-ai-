@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Optional single-agent training seeds via YAML or CLI to repeat supported random streams and seed generated environments.
+
 ## [1.0.0a1] - 2026-12-03
 
 ### Alpha Research Release

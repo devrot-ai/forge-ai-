@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from envgen.agents.base import Agent
 from envgen.environments.base import Environment, EnvironmentConfig
 from envgen.evaluators.base import Evaluator
+from envgen.utils.seeding import seed_everything
 from envgen.utils.types import (
     DifficultyLevel,
     Episode,
@@ -47,6 +48,7 @@ class PipelineConfig:
         log_dir: Directory for experiment logs (empty = disabled).
         use_mlflow: Enable MLflow tracking (default: False).
         mlflow_tracking_uri: Optional MLflow tracking URI.
+        seed: Optional random seed for repeatable local training runs.
     """
 
     task_description: str
@@ -61,6 +63,7 @@ class PipelineConfig:
     log_dir: str = ""
     use_mlflow: bool = False
     mlflow_tracking_uri: str = ""
+    seed: Optional[int] = None
 
 
 class TrainingPipeline:
@@ -123,6 +126,12 @@ class TrainingPipeline:
         Returns:
             List of evaluation results from each cycle.
         """
+        if self.config.seed is not None:
+            seed_everything(self.config.seed)
+            set_seed = getattr(self.agent, "set_seed", None)
+            if callable(set_seed):
+                set_seed(self.config.seed)
+
         logger.info(f"Starting training pipeline: {self.config.task_description}")
         logger.info(f"Environment-generation task objectives: {self.config.skills}")
         logger.info(f"Max cycles: {self.config.max_cycles}")
@@ -137,6 +146,7 @@ class TrainingPipeline:
             difficulty=self.config.initial_difficulty,
             num_environments=self.config.num_initial_envs,
         )
+        self._assign_environment_seeds(self.current_configs, cycle_index=0)
         logger.info(f"Generated {len(self.current_configs)} initial environments")
         for cfg in self.current_configs:
             logger.info(
@@ -196,6 +206,9 @@ class TrainingPipeline:
                     current_configs=self.current_configs,
                     task_description=self.config.task_description,
                 )
+                self._assign_environment_seeds(
+                    self.current_configs, cycle_index=cycle + 1
+                )
                 logger.info(f"Adapted to {len(self.current_configs)} environments")
 
             # Save checkpoint
@@ -224,6 +237,16 @@ class TrainingPipeline:
             self.experiment_logger.close()
 
         return self.evaluation_history
+
+    def _assign_environment_seeds(
+        self, configs: List[EnvironmentConfig], cycle_index: int
+    ) -> None:
+        """Assign distinct, repeatable seeds to generated environments."""
+        if self.config.seed is None:
+            return
+
+        for index, config in enumerate(configs):
+            config.seed = self.config.seed + cycle_index * 10_000 + index
 
     def _setup_curriculum(self) -> None:
         """Setup curriculum stages based on config."""

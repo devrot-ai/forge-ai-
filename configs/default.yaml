@@ -14,6 +14,7 @@ training:
   max_cycles: 10
   episodes_per_cycle: 50
   eval_episodes: 20
+  seed: null
   initial_difficulty: "easy"
   num_initial_envs: 5
   save_interval: 5

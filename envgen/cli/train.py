@@ -13,6 +13,7 @@ from envgen.evaluators.skill_evaluator import SkillEvaluator
 from envgen.llm.generator import EnvironmentGenerator
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
 from envgen.rewards.engine import RewardEngine
+from envgen.utils.seeding import seed_everything
 from envgen.utils.types import DifficultyLevel
 
 try:
@@ -118,10 +119,16 @@ def train(args: argparse.Namespace) -> None:
         config.setdefault("training", {})["use_wandb"] = True
     if args.wandb_project:
         config.setdefault("training", {})["wandb_project"] = args.wandb_project
+    if getattr(args, "seed", None) is not None:
+        config.setdefault("training", {})["seed"] = args.seed
 
     # Extract configs
     task_cfg = loader.get_task_config(config)
     training_cfg = loader.get_training_config(config)
+    seed = training_cfg.get("seed")
+    if seed is not None:
+        seed = int(seed)
+        seed_everything(seed)
     curriculum_cfg = loader.get_curriculum_config(config)
     reward_cfg = loader.get_reward_config(config)
 
@@ -143,6 +150,7 @@ def train(args: argparse.Namespace) -> None:
         max_cycles=training_cfg["max_cycles"],
         episodes_per_cycle=training_cfg["episodes_per_cycle"],
         eval_episodes=training_cfg["eval_episodes"],
+        seed=seed,
         initial_difficulty=initial_diff,
         num_initial_envs=training_cfg["num_initial_envs"],
         save_interval=training_cfg["save_interval"],
@@ -298,6 +306,12 @@ def main():
         type=int,
         default=None,
         help="Override episodes per cycle",
+    )
+    train_parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Seed local random generators for reproducible single-agent runs",
     )
     train_parser.add_argument(
         "--agent",

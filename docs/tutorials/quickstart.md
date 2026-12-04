@@ -11,8 +11,8 @@ Get up and running with EnvGen-LLM in under 5 minutes.
 
 ```bash
 # Clone the repository
-git clone https://github.com/envgen-llm/envgen-llm.git
-cd envgen-llm
+git clone https://github.com/devrot-ai/forge-ai-.git
+cd forge-ai-
 
 # Install the core package, including PyYAML for YAML configuration
 pip install -e .
@@ -133,12 +133,17 @@ For more advanced configuration, use the YAML-based CLI:
 # Train with default config
 python -m envgen train --config configs/default.yaml
 
+# Repeat a run with a fixed seed
+python -m envgen train --config configs/default.yaml --seed 42
+
 # Override parameters
 python -m envgen train --config configs/default.yaml --cycles 10 --episodes 50
 
 # Use a specific agent
 python -m envgen train --config configs/default.yaml --agent ppo_torch
 ```
+
+For reproducible single-agent CLI runs, set `training.seed` in the YAML file or pass `--seed` to seed Python and installed NumPy/PyTorch generators and the generated environments. External LLM responses and hardware-specific kernels may still vary between runs.
 
 ## Next Steps
 

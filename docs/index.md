@@ -20,8 +20,8 @@
 
 ```bash
 # Clone the repository
-git clone https://github.com/envgen-llm/envgen-llm.git
-cd envgen-llm
+git clone https://github.com/devrot-ai/forge-ai-.git
+cd forge-ai-
 
 # Install in development mode
 pip install -e .
@@ -48,6 +48,9 @@ python examples/demo_pipeline.py --env-type maze --cycles 3 --episodes 10
 ```bash
 # Train with YAML config
 python -m envgen train --config configs/default.yaml
+
+# Repeat a run with a fixed seed
+python -m envgen train --config configs/default.yaml --seed 42
 
 # Benchmark an agent
 python -m envgen benchmark --agent ppo_torch --episodes 50
@@ -95,6 +98,6 @@ envgen-llm/
 
 ## Support
 
-- **Issues**: Report bugs on [GitHub Issues](https://github.com/envgen-llm/envgen-llm/issues)
-- **Discussions**: Ask questions on [GitHub Discussions](https://github.com/envgen-llm/envgen-llm/discussions)
+- **Issues**: Report bugs on [GitHub Issues](https://github.com/devrot-ai/forge-ai-/issues)
+- **Discussions**: Ask questions on [GitHub Discussions](https://github.com/devrot-ai/forge-ai-/discussions)
 - **License**: MIT License

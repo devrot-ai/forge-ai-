@@ -68,6 +68,7 @@ class ConfigLoader:
             "max_cycles": training.get("max_cycles", 10),
             "episodes_per_cycle": training.get("episodes_per_cycle", 50),
             "eval_episodes": training.get("eval_episodes", 20),
+            "seed": training.get("seed"),
             "initial_difficulty": training.get("initial_difficulty", "easy"),
             "num_initial_envs": training.get("num_initial_envs", 5),
             "save_interval": training.get("save_interval", 5),

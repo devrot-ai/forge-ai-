@@ -55,9 +55,14 @@ Run the default YAML-backed training command:
 
 ```bash
 python -m envgen train --config configs/default.yaml --cycles 1 --episodes 1
+
+# Repeat supported random streams with a fixed seed
+python -m envgen train --config configs/default.yaml --seed 42
 ```
 
 `--episodes` sets the training episode budget per cycle, distributed across generated environments; evaluation uses the count in the YAML configuration.
+
+For reproducible single-agent CLI runs, set `training.seed` in the YAML file or pass `--seed` to seed Python and installed NumPy/PyTorch generators and the generated environments. External LLM responses and hardware-specific kernels may still vary between runs.
 
 If you want neural network agents or real LLM support, install the extras:
 
