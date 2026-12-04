@@ -13,6 +13,7 @@ Skills trained:
 
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, List, Optional
 
 from envgen.environments.base import Environment, EnvironmentConfig
@@ -40,6 +41,44 @@ class ResourceEnvironment(Environment):
         self.num_tasks: int = params.get("num_tasks", 5)
         self.noise_level: float = params.get("noise_level", 0.1)
         self.skill_focus: str = params.get("skill_focus", "planning")
+
+        for name, value in (
+            ("num_resource_types", self.num_resource_types),
+            ("num_tasks", self.num_tasks),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+
+        for name, value in (
+            ("initial_resources", self.initial_resources),
+            ("max_resources", self.max_resources),
+            ("collection_rate", self.collection_rate),
+            ("scarcity", self.scarcity),
+            ("noise_level", self.noise_level),
+        ):
+            try:
+                is_finite_number = (
+                    not isinstance(value, bool)
+                    and isinstance(value, (int, float))
+                    and math.isfinite(value)
+                )
+            except OverflowError:
+                is_finite_number = False
+            if not is_finite_number:
+                raise ValueError(f"{name} must be a finite number")
+
+        if self.initial_resources < 0:
+            raise ValueError("initial_resources must be non-negative")
+        if self.max_resources <= 0:
+            raise ValueError("max_resources must be positive")
+        if self.initial_resources > self.max_resources:
+            raise ValueError("initial_resources must not exceed max_resources")
+        if self.collection_rate < 0:
+            raise ValueError("collection_rate must be non-negative")
+        if not 0 <= self.scarcity <= 1:
+            raise ValueError("scarcity must be between 0 and 1")
+        if not 0 <= self.noise_level <= 1:
+            raise ValueError("noise_level must be between 0 and 1")
 
         # Resource names
         self.resource_names = [f"resource_{i}" for i in range(self.num_resource_types)]

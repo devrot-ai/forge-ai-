@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Environments reject non-positive or non-integer episode step limits.
 - Resource task generation and collection now honor each environment's configured seed.
 - Resource collection totals now reflect the actual amount added when storage is nearly full.
+- Resource environments reject invalid counts, capacities, collection rates, and probability values.
 
 ## [1.0.0a1] - 2026-12-03
 
