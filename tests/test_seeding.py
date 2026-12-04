@@ -1,14 +1,18 @@
+import argparse
 import random
 import subprocess
 import sys
 import unittest
+from importlib import import_module
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from envgen.config.loader import ConfigLoader
 from envgen.environments.base import EnvironmentConfig
 from envgen.pipeline.multi_agent_trainer import MultiAgentPipeline
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
+
+train_module = import_module("envgen.cli.train")
 
 
 class TestTrainingSeeding(unittest.TestCase):
@@ -44,6 +48,60 @@ class TestTrainingSeeding(unittest.TestCase):
 
         self.assertIn("--config", result.stdout)
         self.assertIn("--seed", result.stdout)
+
+    def test_multi_agent_cli_passes_configured_seed_to_pipeline(self):
+        loader = Mock()
+        loader.load.return_value = {}
+        loader.get_task_config.return_value = {"description": "test", "skills": []}
+        loader.get_training_config.return_value = {
+            "max_cycles": 1,
+            "episodes_per_cycle": 1,
+            "eval_episodes": 1,
+            "initial_difficulty": "easy",
+            "num_initial_envs": 1,
+            "save_interval": 1,
+            "seed": 73,
+        }
+        loader.get_curriculum_config.return_value = {}
+        loader.get_reward_config.return_value = {"components": []}
+        loader.get_agent_config.return_value = {"type": "test"}
+        loader.get_environment_config.return_value = {"type": "test"}
+        loader.get_llm_config.return_value = {"client": "test"}
+        loader.create_agent.return_value = Mock(name="test-agent")
+
+        args = argparse.Namespace(
+            verbose=False,
+            config="test.yaml",
+            cycles=None,
+            episodes=None,
+            agent=None,
+            env_type=None,
+            llm=None,
+            log_dir=None,
+            mlflow=False,
+            mlflow_tracking_uri=None,
+            early_stopping=False,
+            patience=None,
+            early_stopping_metric=None,
+            wandb=False,
+            wandb_project=None,
+            seed=None,
+            multi_agent=True,
+            num_agents=2,
+            agent_mode="competitive",
+        )
+
+        with (
+            patch.object(train_module, "ConfigLoader", return_value=loader),
+            patch.object(train_module, "EnvironmentGenerator"),
+            patch.object(train_module, "SkillEvaluator"),
+            patch.object(train_module, "CurriculumManager"),
+            patch.object(train_module, "RewardEngine"),
+            patch.object(train_module, "MultiAgentPipeline") as pipeline_class,
+        ):
+            train_module.train(args)
+
+        self.assertEqual(pipeline_class.call_args.kwargs["config"]["seed"], 73)
 
     def test_pipeline_assigns_distinct_repeatable_environment_seeds(self):
         pipeline = TrainingPipeline(

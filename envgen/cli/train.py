@@ -239,6 +239,7 @@ def train(args: argparse.Namespace) -> None:
             mode=agent_mode,
             config={
                 "initial_difficulty": str(initial_diff),
+                "seed": seed,
             },
             agents=agents,
             env_factory=env_factory,
@@ -311,7 +312,7 @@ def main():
         "--seed",
         type=int,
         default=None,
-        help="Seed local random generators for reproducible single-agent runs",
+        help="Seed local random generators for reproducible training runs",
     )
     train_parser.add_argument(
         "--agent",
