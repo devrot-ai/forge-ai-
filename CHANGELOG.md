@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optional single-agent training seeds via YAML or CLI to repeat supported random streams and seed generated environments.
 - Optional multi-agent pipeline seeding via `config["seed"]`, including distinct seeds for agent hooks and per-cycle environments.
 
+### Fixed
+- Multi-agent training now records player-specific observations and rewards for joint-action environments, and uses separate episodes for standard environments so every recorded action is executed.
+
 ## [1.0.0a1] - 2026-12-03
 
 ### Alpha Research Release

@@ -1,8 +1,8 @@
-"""Multi-agent training pipeline for simultaneous agent training.
+"""Multi-agent training pipeline for joint or independent agent rollouts.
 
-This pipeline trains multiple agents simultaneously in a shared environment,
-supporting both competitive (zero-sum) and cooperative (shared reward) modes.
-Each agent maintains its own experience buffer, policy updates, and evaluation.
+Joint-action environments train agents together with player-specific outcomes;
+standard environments run a separate episode for each agent. Each agent
+maintains its own experience buffer, policy updates, and evaluation.
 
 Example:
     pipeline = MultiAgentPipeline(
@@ -37,18 +37,20 @@ logger = logging.getLogger(__name__)
 
 
 class MultiAgentPipeline:
-    """Training pipeline for multiple agents in shared environments.
+    """Training pipeline for multiple agents.
 
-    Trains N agents simultaneously, where each agent independently selects
-    actions and receives rewards. Supports competitive modes (agents compete
-    for resources) and cooperative modes (agents share rewards).
+    Joint-action environments run agents together and return player-specific
+    transitions. Standard single-agent environments run a separate episode for
+    each agent, ensuring each recorded action was actually executed.
 
     Args:
         num_agents: Number of agents to train simultaneously.
         mode: Training mode — "competitive" or "cooperative".
         config: Pipeline configuration dictionary with an optional seed.
         agents: List of agent instances (one per agent slot).
-        env_factory: Callable that creates environment instances.
+        env_factory: Callable that creates an environment. Joint-action
+            environments can implement `step_agents` and
+            `get_agent_observation` for simultaneous interactions.
         evaluator: Evaluator for measuring agent performance.
         curriculum_manager: Curriculum manager for difficulty progression.
         reward_engine: Reward engine for computing rewards.
@@ -117,6 +119,8 @@ class MultiAgentPipeline:
                 self._seed_initialized = True
 
         env = self.env_factory()
+        if hasattr(env, "cooperation_mode"):
+            env.cooperation_mode = self.mode == "cooperative"
         if seed is not None:
             env.seed(seed + len(self.history) * 10_000)
         return env
@@ -133,9 +137,21 @@ class MultiAgentPipeline:
         Returns:
             List of transition lists, one per agent.
         """
+        step_agents = getattr(env, "step_agents", None)
+        get_agent_observation = getattr(env, "get_agent_observation", None)
+        if callable(step_agents) != callable(get_agent_observation):
+            raise TypeError(
+                "Joint-action environments must implement both step_agents(actions) "
+                "and get_agent_observation(agent_index)"
+            )
+        if not callable(step_agents):
+            return self._collect_independent_episodes(env, max_steps)
+
         env.reset()
         agent_transitions: List[List[Transition]] = [[] for _ in range(self.num_agents)]
-        observations = [env.get_observation() for _ in range(self.num_agents)]
+        observations = [
+            get_agent_observation(index) for index in range(self.num_agents)
+        ]
         available_actions = env.get_available_actions()
 
         done = False
@@ -149,32 +165,57 @@ class MultiAgentPipeline:
                 action = agent.select_action(observations[i], available_actions)
                 actions.append(action)
 
-            # Environment steps with the primary agent's action
-            # In multi-agent mode, we combine actions or use the first one
-            primary_action = actions[0]
-            next_obs, reward, done, info = env.step(primary_action)
-
-            # In cooperative mode, all agents share the reward
-            # In competitive mode, rewards may differ
-            next_observations = [next_obs for _ in range(self.num_agents)]
+            next_observations, rewards, done, infos = step_agents(actions)
+            if not all(
+                len(values) == self.num_agents
+                for values in (next_observations, rewards, infos)
+            ):
+                raise ValueError(
+                    "step_agents must return one observation, reward, and info "
+                    "dictionary per agent"
+                )
             available_actions = env.get_available_actions()
 
             for i, agent in enumerate(self.agents):
-                agent_reward = reward
-                if self.mode == "competitive" and i > 0:
-                    # In competitive mode, other agents get inverse reward
-                    agent_reward = -reward * 0.5
-
                 transition = Transition(
                     observation=observations[i],
                     action=actions[i],
-                    reward=agent_reward,
+                    reward=rewards[i],
                     next_observation=next_observations[i],
                     done=done,
+                    info=infos[i],
                 )
                 agent_transitions[i].append(transition)
 
             observations = next_observations
+
+        return agent_transitions
+
+    def _collect_independent_episodes(
+        self, env: Environment, max_steps: int
+    ) -> List[List[Transition]]:
+        """Collect valid, independent episodes from a single-agent environment."""
+        agent_transitions: List[List[Transition]] = [[] for _ in range(self.num_agents)]
+
+        for agent_index, agent in enumerate(self.agents):
+            observation = env.reset()
+            done = False
+            step = 0
+            while not done and step < max_steps:
+                step += 1
+                action = agent.select_action(observation, env.get_available_actions())
+                next_observation, reward, done, info = env.step(action)
+                agent_transitions[agent_index].append(
+                    Transition(
+                        observation=observation,
+                        action=action,
+                        reward=reward,
+                        next_observation=next_observation,
+                        done=done,
+                        info=info,
+                    )
+                )
+                observation = next_observation
 
         return agent_transitions
 

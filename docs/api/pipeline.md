@@ -13,7 +13,12 @@ Main training loop and orchestration.
 
 ## MultiAgentPipeline
 
-Train multiple agents simultaneously.
+Train multiple agents with joint or independent episode rollouts.
+
+The built-in `MultiAgentEnvironment` implements `step_agents(actions)` and
+`get_agent_observation(agent_index)` for joint interactions and player-specific
+outcomes. Standard single-agent environments are also supported; the pipeline
+runs a separate episode for each agent so every recorded action is executed.
 
 ::: envgen.pipeline.multi_agent_trainer.MultiAgentPipeline
     options:

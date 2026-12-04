@@ -48,6 +48,9 @@ class MultiAgentEnvironment(Environment):
     - visible_items: Items within visibility range
     - own_inventory: Items collected by this agent
     - opponent_inventory: Items collected by opponent (may be hidden)
+
+    `step_agents` advances both players from their selected actions and returns
+    separate observations, rewards, and info dictionaries for each player.
     """
 
     # Action definitions
@@ -236,32 +239,201 @@ class MultiAgentEnvironment(Environment):
 
         return self.get_observation(), reward, self._done, info
 
+    def step_agents(
+        self, actions: List[Action]
+    ) -> tuple[List[Observation], List[float], bool, List[Dict[str, Any]]]:
+        """Apply one action per player and return player-specific outcomes."""
+        if len(actions) != 2:
+            raise ValueError(f"Expected actions for 2 players, got {len(actions)}")
+
+        rewards = [0.0, 0.0]
+        infos: List[Dict[str, Any]] = [{}, {}]
+        skills: List[List[str]] = [[], []]
+        positions = [self.agent_pos, self.opponent_pos]
+
+        for player_index, action in enumerate(actions):
+            action_params = action.parameters or {}
+            if action.action_type == "move":
+                direction = action_params.get("direction", "")
+                deltas = {
+                    self.ACTION_UP: (0, -1),
+                    self.ACTION_DOWN: (0, 1),
+                    self.ACTION_LEFT: (-1, 0),
+                    self.ACTION_RIGHT: (1, 0),
+                }
+                if direction not in deltas:
+                    rewards[player_index] -= 0.1
+                    infos[player_index]["error"] = "invalid direction"
+                else:
+                    dx, dy = deltas[direction]
+                    positions[player_index] = (
+                        max(
+                            0, min(self.grid_width - 1, positions[player_index][0] + dx)
+                        ),
+                        max(
+                            0,
+                            min(self.grid_height - 1, positions[player_index][1] + dy),
+                        ),
+                    )
+                    skills[player_index].append("navigation")
+
+        if positions[0] == positions[1]:
+            for player_index in range(2):
+                rewards[player_index] -= 0.5
+                infos[player_index]["collision"] = True
+
+        self.agent_pos, self.opponent_pos = positions
+        for player_index, action in enumerate(actions):
+            if action.action_type == "collect":
+                position = positions[player_index]
+                inventory_attribute = (
+                    "agent_inventory" if player_index == 0 else "opponent_inventory"
+                )
+                if position in self.items:
+                    self.items.remove(position)
+                    setattr(
+                        self,
+                        inventory_attribute,
+                        getattr(self, inventory_attribute) + 1,
+                    )
+                    rewards[player_index] += 2.0
+                    infos[player_index]["collected"] = True
+                    skills[player_index].extend(["reasoning", "efficiency"])
+                else:
+                    rewards[player_index] -= 0.2
+                    infos[player_index]["collected"] = False
+
+            rewards[player_index] -= 0.05
+
+        if self.cooperation_mode:
+            shared_reward = sum(rewards)
+            rewards = [shared_reward, shared_reward]
+
+        self.current_step += 1
+        inventories = [self.agent_inventory, self.opponent_inventory]
+        target_winners = [
+            index
+            for index, inventory in enumerate(inventories)
+            if inventory >= self.target_count
+        ]
+        if self.cooperation_mode and target_winners:
+            self.winner = "team"
+            rewards = [reward + 10.0 for reward in rewards]
+            for info in infos:
+                info["result"] = "complete"
+            self._done = True
+        elif len(target_winners) == 2:
+            self.winner = None
+            for info in infos:
+                info["result"] = "draw"
+            self._done = True
+        elif target_winners:
+            winner_index = target_winners[0]
+            self.winner = "agent" if winner_index == 0 else "opponent"
+            loser_index = 1 - winner_index
+            rewards[winner_index] += 10.0
+            rewards[loser_index] -= 5.0
+            infos[winner_index]["result"] = "win"
+            infos[loser_index]["result"] = "lose"
+            self._done = True
+
+        if not self._done and not self.items and sum(inventories) >= self.num_items:
+            if self.cooperation_mode:
+                self.winner = "team"
+                rewards = [reward + 5.0 for reward in rewards]
+                for info in infos:
+                    info["result"] = "complete"
+            elif inventories[0] > inventories[1]:
+                self.winner = "agent"
+                rewards[0] += 5.0
+                rewards[1] -= 3.0
+                infos[0]["result"] = "win"
+                infos[1]["result"] = "lose"
+            elif inventories[1] > inventories[0]:
+                self.winner = "opponent"
+                rewards[1] += 5.0
+                rewards[0] -= 3.0
+                infos[1]["result"] = "win"
+                infos[0]["result"] = "lose"
+            else:
+                for info in infos:
+                    info["result"] = "draw"
+            self._done = True
+
+        if self.current_step >= self.max_steps:
+            self._done = True
+            if self.winner is None and not self.cooperation_mode:
+                if inventories[0] > inventories[1]:
+                    self.winner = "agent"
+                    infos[0]["result"] = "win"
+                    infos[1]["result"] = "lose"
+                elif inventories[1] > inventories[0]:
+                    self.winner = "opponent"
+                    infos[1]["result"] = "win"
+                    infos[0]["result"] = "lose"
+                else:
+                    for info in infos:
+                        info["result"] = "draw"
+            elif self.winner is None:
+                for info in infos:
+                    info["result"] = "incomplete"
+
+        for player_index, info in enumerate(infos):
+            info["skills_demonstrated"] = skills[player_index]
+            info["agent_inventory"] = inventories[player_index]
+            info["opponent_inventory"] = inventories[1 - player_index]
+
+        return (
+            [self.get_agent_observation(index) for index in range(2)],
+            rewards,
+            self._done,
+            infos,
+        )
+
     def get_observation(self) -> Observation:
         """Return the current observation."""
+        return self.get_agent_observation(0)
+
+    def get_agent_observation(self, agent_index: int) -> Observation:
+        """Return the observation from one player's perspective."""
+        if agent_index not in (0, 1):
+            raise ValueError(f"Expected agent index 0 or 1, got {agent_index}")
+
+        if agent_index == 0:
+            own_position = self.agent_pos
+            opponent_position = self.opponent_pos
+            own_inventory = self.agent_inventory
+            opponent_inventory = self.opponent_inventory
+        else:
+            own_position = self.opponent_pos
+            opponent_position = self.agent_pos
+            own_inventory = self.opponent_inventory
+            opponent_inventory = self.agent_inventory
+
         # Determine visible items (within visibility range)
         visible_items = [
             (x, y)
             for x, y in self.items
-            if abs(x - self.agent_pos[0]) + abs(y - self.agent_pos[1])
+            if abs(x - own_position[0]) + abs(y - own_position[1])
             <= self.visibility_range
         ]
 
         # Determine if opponent is visible
         opponent_visible = (
-            abs(self.opponent_pos[0] - self.agent_pos[0])
-            + abs(self.opponent_pos[1] - self.agent_pos[1])
+            abs(opponent_position[0] - own_position[0])
+            + abs(opponent_position[1] - own_position[1])
         ) <= self.visibility_range
 
         # Check if there's an item at current position
-        item_at_position = self.agent_pos in self.items
+        item_at_position = own_position in self.items
 
         state = {
-            "own_position": list(self.agent_pos),
-            "opponent_position": list(self.opponent_pos) if opponent_visible else None,
+            "own_position": list(own_position),
+            "opponent_position": list(opponent_position) if opponent_visible else None,
             "visible_items": visible_items,
             "item_at_position": item_at_position,
-            "own_inventory": self.agent_inventory,
-            "opponent_inventory": self.opponent_inventory if opponent_visible else None,
+            "own_inventory": own_inventory,
+            "opponent_inventory": opponent_inventory if opponent_visible else None,
             "target_count": self.target_count,
             "grid_width": self.grid_width,
             "grid_height": self.grid_height,
