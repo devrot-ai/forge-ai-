@@ -187,6 +187,9 @@ class ResourceEnvironment(Environment):
 
     def step(self, action: Action) -> tuple[Observation, float, bool, Dict[str, Any]]:
         """Execute an action in the resource environment."""
+        if self._done:
+            return self.get_observation(), 0.0, True, {}
+
         reward = 0.0
         info: Dict[str, Any] = {}
         skills = []
