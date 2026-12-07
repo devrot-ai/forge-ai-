@@ -10,6 +10,7 @@ Requires: pip install torch numpy
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import random
@@ -107,7 +108,10 @@ class TransformerAgent(Agent):
                 elif isinstance(val, (list, tuple)):
                     values.extend([float(v) for v in val])
                 elif isinstance(val, str):
-                    values.append(hash(val) % 1000 / 1000.0)
+                    digest = hashlib.blake2b(
+                        val.encode("utf-8"), digest_size=8
+                    ).digest()
+                    values.append(int.from_bytes(digest, "big") % 1000 / 1000.0)
                 elif isinstance(val, bool):
                     values.append(1.0 if val else 0.0)
                 else:

@@ -1,4 +1,5 @@
 import argparse
+import os
 import random
 import subprocess
 import sys
@@ -17,10 +18,39 @@ from envgen.pipeline.multi_agent_trainer import MultiAgentPipeline
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
 from envgen.utils.types import Action, Observation
 
+try:
+    from envgen.agents.transformer_agent import TransformerAgent
+except ImportError:
+    TransformerAgent = None
+
 train_module = import_module("envgen.cli.train")
 
 
 class TestTrainingSeeding(unittest.TestCase):
+    @unittest.skipIf(TransformerAgent is None, "torch and numpy are required")
+    def test_transformer_string_features_are_stable_across_hash_seeds(self):
+        script = (
+            "from envgen.agents.transformer_agent import TransformerAgent\n"
+            "from envgen.utils.types import Observation\n"
+            "observation = Observation(state={'label': 'navigation-goal', "
+            "'status': 'completed'})\n"
+            "print(TransformerAgent()._flatten_observation(observation).tolist())"
+        )
+        encoded_features = []
+        for hash_seed in ("1", "2"):
+            environment = os.environ.copy()
+            environment["PYTHONHASHSEED"] = hash_seed
+            encoded_features.append(
+                subprocess.check_output(
+                    [sys.executable, "-c", script],
+                    cwd=Path(__file__).resolve().parent.parent,
+                    env=environment,
+                    text=True,
+                ).strip()
+            )
+
+        self.assertEqual(encoded_features[0], encoded_features[1])
+
     def test_seed_everything_repeats_python_random_sequence(self):
         from envgen.utils.seeding import seed_everything
 
