@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Simultaneous same-tile item pickups no longer favor the first player in action order; contested items remain available.
 - CartPole episodes now terminate on the configured final step instead of allowing one extra action.
 - CartPole reports physical failure reasons when they coincide with the final allowed step.
+- CartPole ignores actions after episode termination without changing state or awarding extra rewards.
+- Maze, puzzle, text, and multi-agent environments ignore actions after episode termination.
 - Environments reject non-positive or non-integer episode step limits.
 - Resource task generation and collection now honor each environment's configured seed.
 - Resource collection totals now reflect the actual amount added when storage is nearly full.

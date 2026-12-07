@@ -25,6 +25,45 @@ class TestCartPoleEnvironment(unittest.TestCase):
         self.assertTrue(done)
         self.assertEqual(env.step_count, 1)
 
+    def test_step_after_termination_does_not_change_state_or_award_reward(self):
+        env = CartPoleEnvironment(
+            EnvironmentConfig(
+                name="one_step_cartpole_terminal_guard",
+                description="Test that terminated CartPole episodes remain unchanged",
+                max_steps=1,
+                seed=3,
+            )
+        )
+        env.reset()
+
+        _, _, done, _ = env.step(Action("noop"))
+        self.assertTrue(done)
+        terminal_state = (
+            env.current_step,
+            env.steps_survived,
+            env.cart_position,
+            env.cart_velocity,
+            env.pole_angle,
+            env.pole_angular_velocity,
+        )
+
+        _, reward, done, info = env.step(Action("move", {"direction": "right"}))
+
+        self.assertTrue(done)
+        self.assertEqual(reward, 0.0)
+        self.assertEqual(info, {})
+        self.assertEqual(
+            (
+                env.current_step,
+                env.steps_survived,
+                env.cart_position,
+                env.cart_velocity,
+                env.pole_angle,
+                env.pole_angular_velocity,
+            ),
+            terminal_state,
+        )
+
     def test_physical_failure_reason_is_preserved_at_step_limit(self):
         env = CartPoleEnvironment(
             EnvironmentConfig(

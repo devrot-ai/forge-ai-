@@ -197,6 +197,9 @@ class MultiAgentEnvironment(Environment):
 
     def step(self, action: Action) -> tuple[Observation, float, bool, Dict[str, Any]]:
         """Execute an action and update the environment."""
+        if self._done:
+            return self.get_observation(), 0.0, True, {}
+
         reward = 0.0
         info: Dict[str, Any] = {}
         skills_this_step: List[str] = []
@@ -276,6 +279,13 @@ class MultiAgentEnvironment(Environment):
         """Apply one action per player and return player-specific outcomes."""
         if len(actions) != 2:
             raise ValueError(f"Expected actions for 2 players, got {len(actions)}")
+        if self._done:
+            return (
+                [self.get_agent_observation(index) for index in range(2)],
+                [0.0, 0.0],
+                True,
+                [{}, {}],
+            )
 
         rewards = [0.0, 0.0]
         infos: List[Dict[str, Any]] = [{}, {}]

@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from envgen.agents.ppo_agent import PPOAgent
 from envgen.curriculum.manager import CurriculumManager
 from envgen.environments.base import EnvironmentConfig
+from envgen.environments.maze_env import MazeEnvironment
 from envgen.environments.puzzle_env import PuzzleEnvironment
 from envgen.evaluators.skill_evaluator import SkillEvaluator
 from envgen.llm.generator import EnvironmentGenerator, MockLLMClient
@@ -268,6 +269,54 @@ class TestPuzzleEnvironment(unittest.TestCase):
             self.env.step(action)
 
         # If we didn't collect, that's OK — depends on random layout
+
+
+class TestTerminalEnvironmentSteps(unittest.TestCase):
+    def test_puzzle_ignores_actions_after_step_limit(self):
+        env = PuzzleEnvironment(
+            EnvironmentConfig(
+                name="terminal_puzzle",
+                description="Test terminal puzzle steps",
+                max_steps=1,
+                parameters={"noise_level": 0},
+                seed=1,
+            )
+        )
+        env.reset()
+        _, _, done, _ = env.step(Action("noop"))
+        self.assertTrue(done)
+        terminal_state = (env.current_step, env.agent_pos, env.items.copy())
+
+        _, reward, done, info = env.step(Action("collect"))
+
+        self.assertTrue(done)
+        self.assertEqual(reward, 0.0)
+        self.assertEqual(info, {})
+        self.assertEqual((env.current_step, env.agent_pos, env.items), terminal_state)
+
+    def test_maze_ignores_actions_after_step_limit(self):
+        env = MazeEnvironment(
+            EnvironmentConfig(
+                name="terminal_maze",
+                description="Test terminal maze steps",
+                max_steps=1,
+                parameters={"noise_level": 0},
+                seed=1,
+            )
+        )
+        env.reset()
+        _, _, done, _ = env.step(Action("noop"))
+        self.assertTrue(done)
+        terminal_state = (env.current_step, env.steps_taken, env.agent_pos)
+
+        _, reward, done, info = env.step(Action("move", {"direction": "right"}))
+
+        self.assertTrue(done)
+        self.assertEqual(reward, 0.0)
+        self.assertEqual(info, {})
+        self.assertEqual(
+            (env.current_step, env.steps_taken, env.agent_pos), terminal_state
+        )
 
 
 class TestPPOAgent(unittest.TestCase):

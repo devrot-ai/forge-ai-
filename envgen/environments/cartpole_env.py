@@ -143,6 +143,9 @@ class CartPoleEnvironment(Environment):
 
     def step(self, action: Action) -> tuple[Observation, float, bool, Dict[str, Any]]:
         """Execute an action and update physics."""
+        if self._done:
+            return self.get_observation(), 0.0, True, {}
+
         reward = 0.0
         info: Dict[str, Any] = {}
         skills_this_step: List[str] = []

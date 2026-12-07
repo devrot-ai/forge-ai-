@@ -38,6 +38,85 @@ class TestMultiAgentEnvironment(unittest.TestCase):
         self.assertEqual([info["result"] for info in infos], ["draw", "draw"])
         self.assertEqual(rewards, [1.95, 1.95])
 
+    def test_single_step_ignores_actions_after_step_limit(self):
+        env = MultiAgentEnvironment(
+            EnvironmentConfig(
+                name="terminal_multi_agent",
+                description="Test terminal multi-agent steps",
+                max_steps=1,
+                seed=1,
+            )
+        )
+        env.reset()
+        _, _, done, _ = env.step(Action("noop"))
+        self.assertTrue(done)
+        terminal_state = (
+            env.current_step,
+            env.agent_pos,
+            env.opponent_pos,
+            env.agent_inventory,
+            env.opponent_inventory,
+            env.items.copy(),
+        )
+
+        _, reward, done, info = env.step(Action("move", {"direction": "right"}))
+
+        self.assertTrue(done)
+        self.assertEqual(reward, 0.0)
+        self.assertEqual(info, {})
+        self.assertEqual(
+            (
+                env.current_step,
+                env.agent_pos,
+                env.opponent_pos,
+                env.agent_inventory,
+                env.opponent_inventory,
+                env.items,
+            ),
+            terminal_state,
+        )
+
+    def test_joint_step_ignores_actions_after_step_limit(self):
+        env = MultiAgentEnvironment(
+            EnvironmentConfig(
+                name="terminal_joint_multi_agent",
+                description="Test terminal joint multi-agent steps",
+                max_steps=1,
+                seed=1,
+            )
+        )
+        env.reset()
+        _, _, done, _ = env.step_agents([Action("noop"), Action("noop")])
+        self.assertTrue(done)
+        terminal_state = (
+            env.current_step,
+            env.agent_pos,
+            env.opponent_pos,
+            env.agent_inventory,
+            env.opponent_inventory,
+            env.items.copy(),
+        )
+
+        observations, rewards, done, infos = env.step_agents(
+            [Action("move", {"direction": "right"}), Action("noop")]
+        )
+
+        self.assertTrue(done)
+        self.assertEqual(len(observations), 2)
+        self.assertEqual(rewards, [0.0, 0.0])
+        self.assertEqual(infos, [{}, {}])
+        self.assertEqual(
+            (
+                env.current_step,
+                env.agent_pos,
+                env.opponent_pos,
+                env.agent_inventory,
+                env.opponent_inventory,
+                env.items,
+            ),
+            terminal_state,
+        )
+
     def test_cooperative_mode_shares_joint_rewards(self):
         env = MultiAgentEnvironment(
             EnvironmentConfig(

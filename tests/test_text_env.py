@@ -2,6 +2,7 @@ import unittest
 
 from envgen.environments.base import EnvironmentConfig
 from envgen.environments.text_env import TextTaskEnvironment
+from envgen.utils.types import Action
 
 
 class TestTextTaskEnvironment(unittest.TestCase):
@@ -41,6 +42,30 @@ class TestTextTaskEnvironment(unittest.TestCase):
 
                 with self.assertRaises(ValueError):
                     TextTaskEnvironment(config)
+
+    def test_ignores_actions_after_step_limit(self):
+        env = TextTaskEnvironment(
+            EnvironmentConfig(
+                name="terminal_text",
+                description="Test terminal text-task steps",
+                max_steps=1,
+                parameters={"task_type": "pattern", "allow_hints": True},
+                seed=1,
+            )
+        )
+        env.reset()
+        _, _, done, _ = env.step(Action("noop"))
+        self.assertTrue(done)
+        terminal_state = (env.current_step, env.hints_used, env.submitted)
+
+        _, reward, done, info = env.step(Action("request_hint"))
+
+        self.assertTrue(done)
+        self.assertEqual(reward, 0.0)
+        self.assertEqual(info, {})
+        self.assertEqual(
+            (env.current_step, env.hints_used, env.submitted), terminal_state
+        )
 
 
 if __name__ == "__main__":
