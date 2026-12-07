@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TransformerAgent string observation features now use a stable digest across processes instead of Python's randomized hash.
 - PPO training now compares current action probabilities with stored rollout probabilities, so its clipping objective is effective.
 - PPO clears consumed rollouts after successful updates to avoid reusing stale on-policy data.
+- PPO checkpoints restore saved model settings and optimizer state for consistent training resumption.
 
 ## [1.0.0a1] - 2026-12-03
 

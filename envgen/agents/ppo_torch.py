@@ -72,17 +72,7 @@ class PPOAgentTorch(Agent):
 
         # Automatic Mixed Precision
         self.use_amp: bool = self.config.get("use_amp", False)
-        self.scaler: Optional[Any] = None
-        if self.use_amp:
-            try:
-                self.scaler = torch.amp.GradScaler(
-                    "cuda" if torch.cuda.is_available() else None
-                )
-            except (AttributeError, Exception):
-                # Fallback for older PyTorch versions
-                self.scaler = torch.cuda.amp.GradScaler(
-                    enabled=torch.cuda.is_available()
-                )
+        self.scaler: Optional[Any] = self._create_grad_scaler(torch)
 
         # Observation/action dimensions (set after first observation)
         self.obs_dim: Optional[int] = None
@@ -101,6 +91,15 @@ class PPOAgentTorch(Agent):
         # Stats
         self.update_count: int = 0
         self.total_reward_history: List[float] = []
+
+    def _create_grad_scaler(self, torch: Any) -> Optional[Any]:
+        """Create a gradient scaler when mixed precision is enabled."""
+        if not self.use_amp:
+            return None
+        try:
+            return torch.amp.GradScaler("cuda" if torch.cuda.is_available() else None)
+        except (AttributeError, Exception):
+            return torch.cuda.amp.GradScaler(enabled=torch.cuda.is_available())
 
     def _init_networks(self, obs_dim: int, action_dim: int) -> None:
         """Initialize neural networks once dimensions are known."""
@@ -485,6 +484,10 @@ class PPOAgentTorch(Agent):
             save_data["policy_state_dict"] = self.policy_net.state_dict()
         if self.value_net is not None:
             save_data["value_state_dict"] = self.value_net.state_dict()
+        if self.optimizer is not None:
+            save_data["optimizer_state_dict"] = self.optimizer.state_dict()
+        if self.scaler is not None:
+            save_data["scaler_state_dict"] = self.scaler.state_dict()
 
         # Save to path
         os.makedirs(
@@ -520,6 +523,21 @@ class PPOAgentTorch(Agent):
         # Restore config
         self.name = save_data.get("name", self.name)
         self.config = save_data.get("config", self.config)
+        self.learning_rate = self.config.get("learning_rate", 3e-4)
+        self.discount_factor = self.config.get("discount_factor", 0.99)
+        self.gae_lambda = self.config.get("gae_lambda", 0.95)
+        self.clip_epsilon = self.config.get("clip_epsilon", 0.2)
+        self.ent_coef = self.config.get("ent_coef", 0.01)
+        self.vf_coef = self.config.get("vf_coef", 0.5)
+        self.max_grad_norm = self.config.get("max_grad_norm", 0.5)
+        self.ppo_epochs = self.config.get("ppo_epochs", 4)
+        self.epsilon_min = self.config.get("epsilon_min", 0.05)
+        self.epsilon_decay = self.config.get("epsilon_decay", 0.98)
+        self.hidden_size = self.config.get("hidden_size", 128)
+        self.num_layers = self.config.get("num_layers", 2)
+        self.max_buffer_size = self.config.get("max_buffer_size", 2048)
+        self.use_amp = self.config.get("use_amp", False)
+        self.scaler = self._create_grad_scaler(torch)
         self.total_episodes_trained = save_data.get("total_episodes_trained", 0)
         self.total_steps_trained = save_data.get("total_steps_trained", 0)
         self.update_count = save_data.get("update_count", 0)
@@ -535,6 +553,10 @@ class PPOAgentTorch(Agent):
                 self.policy_net.load_state_dict(save_data["policy_state_dict"])
             if "value_state_dict" in save_data:
                 self.value_net.load_state_dict(save_data["value_state_dict"])
+            if "optimizer_state_dict" in save_data:
+                self.optimizer.load_state_dict(save_data["optimizer_state_dict"])
+            if self.scaler is not None and "scaler_state_dict" in save_data:
+                self.scaler.load_state_dict(save_data["scaler_state_dict"])
 
         logger.info(f"PPOAgentTorch loaded from {path}")
 

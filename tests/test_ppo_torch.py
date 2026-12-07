@@ -1,6 +1,8 @@
 """Regression tests for the PyTorch PPO agent."""
 
 import math
+import os
+import tempfile
 import unittest
 from unittest.mock import Mock
 
@@ -118,6 +120,36 @@ class TestPPOAgentTorch(unittest.TestCase):
         # the ratio is 2.0 and PPO clips the positive-advantage objective at 1.2.
         self.assertAlmostEqual(metrics["policy_loss"], -1.2, places=5)
         self.assertEqual(agent.buffer, [])
+
+    def test_checkpoint_restores_model_configuration_and_optimizer(self):
+        agent = PPOAgentTorch(
+            config={
+                "hidden_size": 4,
+                "num_layers": 1,
+                "learning_rate": 1e-3,
+            }
+        )
+        agent.obs_dim = 10
+        agent.action_dim = 2
+        agent._init_networks(agent.obs_dim, agent.action_dim)
+        loss = sum(parameter.sum() for parameter in agent.policy_net.parameters())
+        agent.optimizer.zero_grad()
+        loss.backward()
+        agent.optimizer.step()
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint_path = os.path.join(directory, "ppo-agent")
+            agent.save(checkpoint_path)
+
+            restored_agent = PPOAgentTorch()
+            restored_agent.load(checkpoint_path)
+
+        self.assertEqual(restored_agent.hidden_size, 4)
+        self.assertEqual(restored_agent.num_layers, 1)
+        self.assertEqual(restored_agent.learning_rate, 1e-3)
+        self.assertEqual(
+            len(restored_agent.optimizer.state), len(agent.optimizer.state)
+        )
 
 
 if __name__ == "__main__":
