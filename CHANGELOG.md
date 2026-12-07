@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Puzzle generation keeps every item and the goal reachable despite randomized obstacles.
 - Puzzle complexity, noise, and hint-frequency parameters reject non-finite or out-of-range values.
 - Resource episodes ignore further steps after termination, preventing repeated completion rewards.
+- Gymnasium and PPO feature extraction normalize maze coordinates and visitation against actual dimensions and use maze exits as goals.
 
 ## [1.0.0a1] - 2026-12-03
 

@@ -15,7 +15,7 @@ from envgen.environments.puzzle_env import PuzzleEnvironment
 from envgen.environments.resource_env import ResourceEnvironment
 from envgen.pipeline.multi_agent_trainer import MultiAgentPipeline
 from envgen.pipeline.trainer import PipelineConfig, TrainingPipeline
-from envgen.utils.types import Action
+from envgen.utils.types import Action, Observation
 
 train_module = import_module("envgen.cli.train")
 
@@ -289,6 +289,91 @@ class TestPuzzleGridConfiguration(unittest.TestCase):
 
         self.assertEqual(len(env.items), env.num_items)
         self.assertEqual(len(env.obstacles), env.num_obstacles)
+
+
+class TestGymnasiumObservationFeatures(unittest.TestCase):
+    def setUp(self):
+        try:
+            from envgen.environments.gymnasium_wrapper import GymnasiumEnvironment
+        except ImportError:
+            self.skipTest("gymnasium and numpy are required")
+
+        environment = MazeEnvironment(
+            EnvironmentConfig(
+                name="gymnasium_maze",
+                description="Test normalized maze observations",
+                parameters={"maze_width": 15, "maze_height": 15},
+                seed=1,
+            )
+        )
+        self.wrapper = GymnasiumEnvironment(environment)
+
+    def test_large_grid_features_fit_observation_space(self):
+        observation = Observation(
+            state={
+                "agent_pos": [1, 1],
+                "goal_pos": [13, 13],
+                "grid_size": 15,
+                "maze_width": 15,
+                "maze_height": 15,
+                "visited": 10,
+                "current_step": 5,
+                "max_steps": 100,
+            }
+        )
+
+        features = self.wrapper._extract_features(observation)
+
+        self.assertTrue(self.wrapper.observation_space.contains(features))
+
+    def test_maze_exit_and_area_drive_normalized_features(self):
+        observation = Observation(
+            state={
+                "agent_pos": [1, 1],
+                "exit_pos": [13, 7],
+                "maze_width": 15,
+                "maze_height": 9,
+                "visited": 10,
+                "current_step": 5,
+                "max_steps": 100,
+            }
+        )
+
+        features = self.wrapper._extract_features(observation)
+
+        self.assertAlmostEqual(float(features[2]), 13 / 15)
+        self.assertAlmostEqual(float(features[3]), 7 / 9)
+        self.assertAlmostEqual(float(features[7]), 10 / 135)
+        self.assertTrue(self.wrapper.observation_space.contains(features))
+
+    def test_ppo_and_gymnasium_features_match(self):
+        try:
+            from envgen.agents.ppo_torch import PPOAgentTorch
+        except ImportError:
+            self.skipTest("torch is required")
+
+        observation = Observation(
+            state={
+                "agent_pos": [1, 1],
+                "exit_pos": [13, 7],
+                "maze_width": 15,
+                "maze_height": 9,
+                "visited": 10,
+                "current_step": 5,
+                "max_steps": 100,
+            }
+        )
+        agent = PPOAgentTorch()
+
+        agent_features = agent._flatten_observation(observation)
+        wrapper_features = self.wrapper._extract_features(observation)
+
+        self.assertEqual(agent_features.tolist(), wrapper_features.tolist())
+
+    def test_reset_observation_fits_declared_space(self):
+        features, _ = self.wrapper.reset()
+
+        self.assertTrue(self.wrapper.observation_space.contains(features))
 
 
 if __name__ == "__main__":

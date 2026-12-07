@@ -148,15 +148,21 @@ class PPOAgentTorch(Agent):
 
         # Extract features
         agent_pos = state.get("agent_pos", [0, 0])
-        goal_pos = state.get("goal_pos", [0, 0])
-        grid_size = state.get("grid_size", 5)
+        goal_pos = state.get("goal_pos", state.get("exit_pos", [0, 0]))
+        default_grid_size = state.get("grid_size", 5)
+        grid_width = max(
+            state.get("grid_width", state.get("maze_width", default_grid_size)), 1
+        )
+        grid_height = max(
+            state.get("grid_height", state.get("maze_height", default_grid_size)), 1
+        )
+        grid_extent = max(grid_width, grid_height)
 
         # Normalize positions to [0, 1]
-        max_pos = max(grid_size, 1)
-        agent_x = agent_pos[0] / max_pos if len(agent_pos) > 0 else 0.0
-        agent_y = agent_pos[1] / max_pos if len(agent_pos) > 1 else 0.0
-        goal_x = goal_pos[0] / max_pos if len(goal_pos) > 0 else 0.0
-        goal_y = goal_pos[1] / max_pos if len(goal_pos) > 1 else 0.0
+        agent_x = agent_pos[0] / grid_width if len(agent_pos) > 0 else 0.0
+        agent_y = agent_pos[1] / grid_height if len(agent_pos) > 1 else 0.0
+        goal_x = goal_pos[0] / grid_width if len(goal_pos) > 0 else 0.0
+        goal_y = goal_pos[1] / grid_height if len(goal_pos) > 1 else 0.0
 
         # Item features
         items_remaining = state.get("items_remaining", 0)
@@ -164,11 +170,11 @@ class PPOAgentTorch(Agent):
         max_items = max(state.get("num_items", 3), 1)
 
         # Distance to goal (Manhattan)
-        dist_to_goal = abs(agent_x - goal_x) + abs(agent_y - goal_y)
+        dist_to_goal = (abs(agent_x - goal_x) + abs(agent_y - goal_y)) / 2.0
 
         # Visited cells
         visited = state.get("visited", 0)
-        visited_ratio = visited / (grid_size * grid_size) if grid_size > 0 else 0.0
+        visited_ratio = visited / (grid_width * grid_height)
 
         # Step progress
         current_step = state.get("current_step", 0)
@@ -186,7 +192,7 @@ class PPOAgentTorch(Agent):
                 dist_to_goal,
                 visited_ratio,
                 step_ratio,
-                1.0 / max(grid_size, 1),  # Grid size (inverted for normalization)
+                1.0 / grid_extent,  # Grid size (inverted for normalization)
             ],
             dtype=np.float32,
         )
