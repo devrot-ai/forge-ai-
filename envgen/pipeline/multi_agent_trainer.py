@@ -125,6 +125,33 @@ class MultiAgentPipeline:
             env.seed(seed + len(self.history) * 10_000)
         return env
 
+    @staticmethod
+    def _merge_action_metadata(
+        info: Dict[str, Any], action_metadata: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Include agent-side rollout data in a transition's info dictionary."""
+        transition_info = dict(info)
+        if action_metadata:
+            existing_agent_metadata = transition_info.get("_agent")
+            if not isinstance(existing_agent_metadata, dict):
+                existing_agent_metadata = {}
+            transition_info["_agent"] = {
+                **existing_agent_metadata,
+                **action_metadata,
+            }
+        return transition_info
+
+    @staticmethod
+    def _collect_action_metadata(
+        agent: Agent, observation: Observation, action: Action
+    ) -> Dict[str, Any]:
+        """Collect optional action metadata from agents that provide it."""
+        get_action_metadata = getattr(agent, "_get_action_metadata", None)
+        if not callable(get_action_metadata):
+            return {}
+        metadata = get_action_metadata(observation, action)
+        return metadata if isinstance(metadata, dict) else {}
+
     def _collect_episode(
         self, env: Environment, max_steps: int = 100
     ) -> List[List[Transition]]:
@@ -161,9 +188,13 @@ class MultiAgentPipeline:
 
             # Each agent selects an action
             actions: List[Action] = []
+            action_metadata: List[Dict[str, Any]] = []
             for i, agent in enumerate(self.agents):
                 action = agent.select_action(observations[i], available_actions)
                 actions.append(action)
+                action_metadata.append(
+                    self._collect_action_metadata(agent, observations[i], action)
+                )
 
             next_observations, rewards, done, infos = step_agents(actions)
             if not all(
@@ -183,7 +214,7 @@ class MultiAgentPipeline:
                     reward=rewards[i],
                     next_observation=next_observations[i],
                     done=done,
-                    info=infos[i],
+                    info=self._merge_action_metadata(infos[i], action_metadata[i]),
                 )
                 agent_transitions[i].append(transition)
 
@@ -204,6 +235,9 @@ class MultiAgentPipeline:
             while not done and step < max_steps:
                 step += 1
                 action = agent.select_action(observation, env.get_available_actions())
+                action_metadata = self._collect_action_metadata(
+                    agent, observation, action
+                )
                 next_observation, reward, done, info = env.step(action)
                 agent_transitions[agent_index].append(
                     Transition(
@@ -212,7 +246,7 @@ class MultiAgentPipeline:
                         reward=reward,
                         next_observation=next_observation,
                         done=done,
-                        info=info,
+                        info=self._merge_action_metadata(info, action_metadata),
                     )
                 )
                 observation = next_observation

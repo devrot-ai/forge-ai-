@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resource episodes ignore further steps after termination, preventing repeated completion rewards.
 - Gymnasium and PPO feature extraction normalize maze coordinates and visitation against actual dimensions and use maze exits as goals.
 - TransformerAgent string observation features now use a stable digest across processes instead of Python's randomized hash.
+- PPO training now compares current action probabilities with stored rollout probabilities, so its clipping objective is effective.
+- PPO clears consumed rollouts after successful updates to avoid reusing stale on-policy data.
 
 ## [1.0.0a1] - 2026-12-03
 

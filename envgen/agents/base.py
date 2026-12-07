@@ -73,6 +73,12 @@ class Agent(abc.ABC):
         """
         raise NotImplementedError
 
+    def _get_action_metadata(
+        self, observation: Observation, action: Action
+    ) -> Dict[str, Any]:
+        """Return optional agent metadata associated with a selected action."""
+        return {}
+
     def run_episode(self, environment: Any) -> Episode:
         """Run a single episode in the given environment.
 
@@ -93,7 +99,18 @@ class Agent(abc.ABC):
         while not environment.is_terminal():
             available = environment.get_available_actions()
             action = self.select_action(obs, available)
+            action_metadata = self._get_action_metadata(obs, action)
             next_obs, reward, done, info = environment.step(action)
+
+            transition_info = dict(info)
+            if action_metadata:
+                existing_agent_metadata = transition_info.get("_agent")
+                if not isinstance(existing_agent_metadata, dict):
+                    existing_agent_metadata = {}
+                transition_info["_agent"] = {
+                    **existing_agent_metadata,
+                    **action_metadata,
+                }
 
             transition = Transition(
                 observation=obs,
@@ -101,7 +118,7 @@ class Agent(abc.ABC):
                 reward=reward,
                 next_observation=next_obs,
                 done=done,
-                info=info,
+                info=transition_info,
             )
             episode.add_transition(transition)
             obs = next_obs

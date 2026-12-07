@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from envgen.agents.base import Agent
+from envgen.utils.observation_features import extract_observation_features
 from envgen.utils.types import Action, Episode, Observation
 
 logger = logging.getLogger(__name__)
@@ -95,6 +96,7 @@ class PPOAgentTorch(Agent):
         # Training buffer
         self.buffer: List[Dict[str, Any]] = []
         self.max_buffer_size: int = self.config.get("max_buffer_size", 2048)
+        self._pending_action_metadata: Dict[str, Any] = {}
 
         # Stats
         self.update_count: int = 0
@@ -133,71 +135,8 @@ class PPOAgentTorch(Agent):
         )
 
     def _flatten_observation(self, observation: Observation) -> np.ndarray:
-        """Flatten an observation dict into a fixed-size numpy array.
-
-        Extracts numeric features from the observation state:
-        - Agent position (x, y)
-        - Goal position (x, y)
-        - Number of items remaining
-        - Number of collected items
-        - Grid size
-        - Distance to goal
-        - Visited cell count
-        """
-        state = observation.state
-
-        # Extract features
-        agent_pos = state.get("agent_pos", [0, 0])
-        goal_pos = state.get("goal_pos", state.get("exit_pos", [0, 0]))
-        default_grid_size = state.get("grid_size", 5)
-        grid_width = max(
-            state.get("grid_width", state.get("maze_width", default_grid_size)), 1
-        )
-        grid_height = max(
-            state.get("grid_height", state.get("maze_height", default_grid_size)), 1
-        )
-        grid_extent = max(grid_width, grid_height)
-
-        # Normalize positions to [0, 1]
-        agent_x = agent_pos[0] / grid_width if len(agent_pos) > 0 else 0.0
-        agent_y = agent_pos[1] / grid_height if len(agent_pos) > 1 else 0.0
-        goal_x = goal_pos[0] / grid_width if len(goal_pos) > 0 else 0.0
-        goal_y = goal_pos[1] / grid_height if len(goal_pos) > 1 else 0.0
-
-        # Item features
-        items_remaining = state.get("items_remaining", 0)
-        items_collected = state.get("items_collected", 0)
-        max_items = max(state.get("num_items", 3), 1)
-
-        # Distance to goal (Manhattan)
-        dist_to_goal = (abs(agent_x - goal_x) + abs(agent_y - goal_y)) / 2.0
-
-        # Visited cells
-        visited = state.get("visited", 0)
-        visited_ratio = visited / (grid_width * grid_height)
-
-        # Step progress
-        current_step = state.get("current_step", 0)
-        max_steps = max(state.get("max_steps", 50), 1)
-        step_ratio = current_step / max_steps
-
-        features = np.array(
-            [
-                agent_x,
-                agent_y,
-                goal_x,
-                goal_y,
-                items_remaining / max_items,
-                items_collected / max_items,
-                dist_to_goal,
-                visited_ratio,
-                step_ratio,
-                1.0 / grid_extent,  # Grid size (inverted for normalization)
-            ],
-            dtype=np.float32,
-        )
-
-        return features
+        """Convert an observation into the shared normalized feature vector."""
+        return extract_observation_features(observation)
 
     def _get_obs_dim(self) -> int:
         """Return the observation feature dimension."""
@@ -247,18 +186,40 @@ class PPOAgentTorch(Agent):
         obs_vec = self._flatten_observation(observation)
         obs_tensor = torch.FloatTensor(obs_vec).unsqueeze(0)
 
-        # Exploration
-        if random.random() < self.epsilon:
-            return random.choice(available_actions)
-
         # Get action probabilities from policy
         with torch.no_grad():
             logits = self.policy_net(obs_tensor)
             probs = torch.softmax(logits, dim=-1)
 
-        # Sample from the distribution
-        action_idx = torch.multinomial(probs, num_samples=1).item()
+        epsilon = min(max(float(self.epsilon), 0.0), 1.0)
+        if random.random() < epsilon:
+            action_idx = random.randrange(len(available_actions))
+        else:
+            action_idx = torch.multinomial(probs, num_samples=1).item()
+
+        behavior_probability = (1.0 - epsilon) * probs[
+            0, action_idx
+        ].item() + epsilon / len(available_actions)
+        self._pending_action_metadata = {
+            "action_index": action_idx,
+            "behavior_log_prob": math.log(max(behavior_probability, 1e-8)),
+            "epsilon": epsilon,
+            "action_count": len(available_actions),
+        }
         return self._decode_action(action_idx, available_actions)
+
+    def _get_action_metadata(
+        self, observation: Observation, action: Action
+    ) -> Dict[str, Any]:
+        """Return and clear metadata recorded for the most recently selected action."""
+        metadata = self._pending_action_metadata
+        self._pending_action_metadata = {}
+        return dict(metadata)
+
+    def _get_rollout_metadata(self, transition: Any) -> Dict[str, Any]:
+        """Return PPO metadata stored on a collected transition, if present."""
+        metadata = transition.info.get("_agent", {})
+        return metadata if isinstance(metadata, dict) else {}
 
     def train(self, episodes: List[Episode]) -> Dict[str, float]:
         """Train the agent using PPO with GAE advantage estimation.
@@ -295,8 +256,16 @@ class PPOAgentTorch(Agent):
             [
                 {
                     "obs": self._flatten_observation(t.observation),
-                    "action": self._encode_action(
-                        t.action, self._reconstruct_actions(t)
+                    "action": self._get_rollout_metadata(t).get(
+                        "action_index",
+                        self._encode_action(t.action, self._reconstruct_actions(t)),
+                    ),
+                    "old_log_prob": self._get_rollout_metadata(t).get(
+                        "behavior_log_prob"
+                    ),
+                    "epsilon": self._get_rollout_metadata(t).get("epsilon", 0.0),
+                    "action_count": self._get_rollout_metadata(t).get(
+                        "action_count", self.action_dim
                     ),
                     "reward": t.reward,
                     "done": t.done,
@@ -322,10 +291,35 @@ class PPOAgentTorch(Agent):
         action_tensor = torch.LongTensor(action_array)
         reward_tensor = torch.FloatTensor(reward_array)
         done_tensor = torch.FloatTensor(done_array)
+        action_epsilon_tensor = torch.FloatTensor([b["epsilon"] for b in self.buffer])
+        action_count_tensor = torch.FloatTensor(
+            [b["action_count"] or self.action_dim for b in self.buffer]
+        )
 
         # Compute GAE advantages
         with torch.no_grad():
             values = self.value_net(obs_tensor).squeeze(-1)
+            old_policy_probs = torch.softmax(self.policy_net(obs_tensor), dim=-1)
+            old_action_probs = old_policy_probs.gather(
+                1, action_tensor.unsqueeze(1)
+            ).squeeze(1)
+            fallback_old_probs = (
+                1 - action_epsilon_tensor
+            ) * old_action_probs + action_epsilon_tensor / action_count_tensor
+            old_log_probs = torch.tensor(
+                [
+                    (
+                        b["old_log_prob"]
+                        if b["old_log_prob"] is not None
+                        else math.log(max(fallback_old_probs[i].item(), 1e-8))
+                    )
+                    for i, b in enumerate(self.buffer)
+                ],
+                dtype=torch.float32,
+            )
+            for i, rollout in enumerate(self.buffer):
+                if rollout["old_log_prob"] is None:
+                    rollout["old_log_prob"] = old_log_probs[i].item()
 
         # Bootstrap value for last state
         last_value = 0.0
@@ -373,17 +367,14 @@ class PPOAgentTorch(Agent):
                 probs = torch.softmax(logits, dim=-1)
                 log_probs = torch.log_softmax(logits, dim=-1)
 
-            # Probability of taken actions
-            action_log_probs = log_probs.gather(1, action_tensor.unsqueeze(1)).squeeze(
-                1
-            )
-            action_probs = probs.gather(1, action_tensor.unsqueeze(1)).squeeze(1)
-
-            # Old policy ratio
-            with torch.no_grad():
-                old_probs = torch.exp(action_log_probs.detach())
-
-            ratio = torch.exp(action_log_probs - action_log_probs.detach())
+            # Compare the current behavior policy with the policy that generated
+            # each rollout action, including epsilon-greedy exploration.
+            action_policy_probs = probs.gather(1, action_tensor.unsqueeze(1)).squeeze(1)
+            action_probs = (
+                1 - action_epsilon_tensor
+            ) * action_policy_probs + action_epsilon_tensor / action_count_tensor
+            action_log_probs = torch.log(action_probs.clamp_min(1e-8))
+            ratio = torch.exp(action_log_probs - old_log_probs)
 
             # Clipped surrogate objective
             surr1 = ratio * advantages
@@ -445,6 +436,8 @@ class PPOAgentTorch(Agent):
             self.total_reward_history.append(episode.total_reward)
             self.total_episodes_trained += 1
             self.total_steps_trained += episode.length
+
+        self.buffer.clear()
 
         return {
             "policy_loss": total_policy_loss / self.ppo_epochs,
