@@ -196,7 +196,9 @@ class TransformerAgent(Agent):
 
         # Convert observation history to tensor with sequence dimension
         seq_length = len(self.obs_history)
-        obs_seq = torch.FloatTensor(self.obs_history).unsqueeze(
+        obs_seq = torch.as_tensor(
+            np.asarray(self.obs_history), dtype=torch.float32
+        ).unsqueeze(
             0
         )  # (1, seq_len, obs_dim)
 
@@ -306,7 +308,7 @@ class TransformerAgent(Agent):
             returns.append(ret)
 
         # Convert to tensors
-        obs_tensor = torch.FloatTensor(observations)
+        obs_tensor = torch.as_tensor(np.asarray(observations), dtype=torch.float32)
         action_tensor = torch.LongTensor(actions)
         advantage_tensor = torch.FloatTensor(advantages)
         return_tensor = torch.FloatTensor(returns)
