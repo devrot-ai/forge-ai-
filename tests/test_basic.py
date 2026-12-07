@@ -96,6 +96,44 @@ class TestOllamaClient(unittest.TestCase):
 class TestPuzzleEnvironment(unittest.TestCase):
     """Test the puzzle environment."""
 
+    def test_complexity_and_probability_parameters_must_be_between_zero_and_one(self):
+        invalid_values = (
+            True,
+            "0.5",
+            float("nan"),
+            float("inf"),
+            -0.1,
+            1.1,
+        )
+        for parameter in ("complexity", "noise_level", "hint_frequency"):
+            for value in invalid_values:
+                with self.subTest(parameter=parameter, value=value):
+                    config = EnvironmentConfig(
+                        name="invalid_puzzle_parameter",
+                        description="Reject invalid puzzle parameter values",
+                        parameters={parameter: value},
+                    )
+
+                    with self.assertRaises(ValueError):
+                        PuzzleEnvironment(config)
+
+    def test_complexity_and_probability_parameters_accept_boundaries(self):
+        config = EnvironmentConfig(
+            name="boundary_puzzle_parameters",
+            description="Accept supported puzzle parameter boundaries",
+            parameters={
+                "complexity": 0.0,
+                "noise_level": 1.0,
+                "hint_frequency": 0.0,
+            },
+        )
+
+        env = PuzzleEnvironment(config)
+
+        self.assertEqual(env.complexity, 0.0)
+        self.assertEqual(env.noise_level, 1.0)
+        self.assertEqual(env.hint_frequency, 0.0)
+
     def test_max_steps_must_be_a_positive_integer(self):
         for max_steps in (0, -1, 1.5, True):
             with self.subTest(max_steps=max_steps):

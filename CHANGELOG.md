@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Puzzle environments reject invalid or over-capacity grid configurations and place all requested items and obstacles.
 - Puzzle movement rewards now correctly distinguish goal progress from exploration of unvisited cells.
 - Puzzle generation keeps every item and the goal reachable despite randomized obstacles.
+- Puzzle complexity, noise, and hint-frequency parameters reject non-finite or out-of-range values.
 
 ## [1.0.0a1] - 2026-12-03
 

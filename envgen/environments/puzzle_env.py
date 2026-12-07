@@ -13,6 +13,7 @@ Skills trained:
 
 from __future__ import annotations
 
+import math
 import random
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -45,6 +46,24 @@ class PuzzleEnvironment(Environment):
         self.skill_focus: str = params.get("skill_focus", "general_task")
         self.scaffolding: bool = params.get("scaffolding", False)
         self.hint_frequency: float = params.get("hint_frequency", 0.0)
+
+        for name, value in (
+            ("complexity", self.complexity),
+            ("noise_level", self.noise_level),
+            ("hint_frequency", self.hint_frequency),
+        ):
+            try:
+                is_finite_number = (
+                    not isinstance(value, bool)
+                    and isinstance(value, (int, float))
+                    and math.isfinite(value)
+                )
+            except OverflowError:
+                is_finite_number = False
+            if not is_finite_number:
+                raise ValueError(f"{name} must be a finite number")
+            if not 0 <= value <= 1:
+                raise ValueError(f"{name} must be between 0 and 1")
 
         if (
             isinstance(self.grid_size, bool)
