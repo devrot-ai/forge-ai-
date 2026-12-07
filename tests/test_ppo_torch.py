@@ -1,5 +1,6 @@
 """Regression tests for the PyTorch PPO agent."""
 
+import json
 import math
 import os
 import tempfile
@@ -140,6 +141,11 @@ class TestPPOAgentTorch(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             checkpoint_path = os.path.join(directory, "ppo-agent")
             agent.save(checkpoint_path)
+            with open(checkpoint_path + ".json", encoding="utf-8") as metadata_file:
+                metadata = json.load(metadata_file)
+
+            self.assertNotIn("optimizer_state_dict", metadata)
+            self.assertNotIn("scaler_state_dict", metadata)
 
             restored_agent = PPOAgentTorch()
             restored_agent.load(checkpoint_path)
@@ -147,6 +153,7 @@ class TestPPOAgentTorch(unittest.TestCase):
         self.assertEqual(restored_agent.hidden_size, 4)
         self.assertEqual(restored_agent.num_layers, 1)
         self.assertEqual(restored_agent.learning_rate, 1e-3)
+        self.assertEqual(restored_agent.agent_id, agent.agent_id)
         self.assertEqual(
             len(restored_agent.optimizer.state), len(agent.optimizer.state)
         )

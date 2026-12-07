@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PPO training now compares current action probabilities with stored rollout probabilities, so its clipping objective is effective.
 - PPO clears consumed rollouts after successful updates to avoid reusing stale on-policy data.
 - PPO checkpoints restore saved model settings and optimizer state for consistent training resumption.
+- PPO checkpoint loading preserves the saved agent identity.
+- PPO JSON checkpoint metadata excludes tensor state dictionaries stored in the binary checkpoint.
 
 ## [1.0.0a1] - 2026-12-03
 

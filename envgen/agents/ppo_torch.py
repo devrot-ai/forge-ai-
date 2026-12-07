@@ -501,9 +501,7 @@ class PPOAgentTorch(Agent):
         # Save metadata as JSON
         meta_path = path + ".json"
         meta_save = {
-            k: v
-            for k, v in save_data.items()
-            if k not in ("policy_state_dict", "value_state_dict")
+            k: v for k, v in save_data.items() if not k.endswith("_state_dict")
         }
         with open(meta_path, "w") as f:
             json.dump(meta_save, f, indent=2, default=str)
@@ -522,6 +520,7 @@ class PPOAgentTorch(Agent):
 
         # Restore config
         self.name = save_data.get("name", self.name)
+        self.agent_id = save_data.get("agent_id", self.agent_id)
         self.config = save_data.get("config", self.config)
         self.learning_rate = self.config.get("learning_rate", 3e-4)
         self.discount_factor = self.config.get("discount_factor", 0.99)
