@@ -95,9 +95,6 @@ class Agent(abc.ABC):
             action = self.select_action(obs, available)
             next_obs, reward, done, info = environment.step(action)
 
-            from envgen.utils.types import Action as A
-            from envgen.utils.types import Observation as O
-
             transition = Transition(
                 observation=obs,
                 action=action,
@@ -108,7 +105,6 @@ class Agent(abc.ABC):
             )
             episode.add_transition(transition)
             obs = next_obs
-            environment.current_step += 1
 
         episode.metadata["agent_id"] = self.agent_id
         episode.metadata["agent_name"] = self.name

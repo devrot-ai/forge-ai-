@@ -318,6 +318,33 @@ class TestTerminalEnvironmentSteps(unittest.TestCase):
             (env.current_step, env.steps_taken, env.agent_pos), terminal_state
         )
 
+    def test_agent_episode_respects_maze_step_limit(self):
+        env = MazeEnvironment(
+            EnvironmentConfig(
+                name="agent_step_limit_maze",
+                description="Test agent episode step counting",
+                max_steps=4,
+                parameters={"noise_level": 0},
+                seed=3,
+            )
+        )
+        agent = PPOAgent()
+        agent.select_action = lambda observation, actions: actions[-1]
+
+        episode = agent.run_episode(env)
+
+        self.assertEqual(episode.length, 4)
+        self.assertEqual(env.steps_taken, 4)
+        self.assertEqual(env.current_step, 4)
+        self.assertTrue(episode.transitions[-1].done)
+        self.assertEqual(
+            [
+                transition.next_observation.state["current_step"]
+                for transition in episode.transitions
+            ],
+            [1, 2, 3, 4],
+        )
+
 
 class TestPPOAgent(unittest.TestCase):
     """Test the PPO agent."""
