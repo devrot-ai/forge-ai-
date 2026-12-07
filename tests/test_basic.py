@@ -134,6 +134,43 @@ class TestPuzzleEnvironment(unittest.TestCase):
         self.assertIn("position", obs.state)
         self.assertFalse(self.env.done)
 
+    def test_generated_items_and_goal_are_reachable(self):
+        for seed in range(25):
+            config = EnvironmentConfig(
+                name="reachable_puzzle",
+                description="Keep puzzle objectives reachable",
+                parameters={"grid_size": 3, "num_items": 2, "num_obstacles": 3},
+                seed=seed,
+            )
+            env = PuzzleEnvironment(config)
+            env.reset()
+
+            reachable = {(0, 0)}
+            frontier = [(0, 0)]
+            while frontier:
+                y, x = frontier.pop()
+                for neighbor in (
+                    (y - 1, x),
+                    (y + 1, x),
+                    (y, x - 1),
+                    (y, x + 1),
+                ):
+                    ny, nx = neighbor
+                    if (
+                        0 <= ny < env.grid_size
+                        and 0 <= nx < env.grid_size
+                        and neighbor not in env.obstacles
+                        and neighbor not in reachable
+                    ):
+                        reachable.add(neighbor)
+                        frontier.append(neighbor)
+
+            required_positions = {env.goal_pos, *env.items}
+            self.assertTrue(
+                required_positions.issubset(reachable),
+                f"Puzzle objectives are unreachable for seed {seed}",
+            )
+
     def test_step(self):
         self.env.reset()
         self.env.get_observation()

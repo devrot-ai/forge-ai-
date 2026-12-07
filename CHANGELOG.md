@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text puzzle generation honors an explicit complexity setting and rejects values outside the supported range.
 - Puzzle environments reject invalid or over-capacity grid configurations and place all requested items and obstacles.
 - Puzzle movement rewards now correctly distinguish goal progress from exploration of unvisited cells.
+- Puzzle generation keeps every item and the goal reachable despite randomized obstacles.
 
 ## [1.0.0a1] - 2026-12-03
 

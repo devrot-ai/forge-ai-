@@ -202,21 +202,56 @@ class PuzzleEnvironment(Environment):
         self.items = {}
         self.obstacles = set()
 
-        # Place goal
-        self.goal_pos = (
-            self._rng.randint(1, self.grid_size - 1),
-            self._rng.randint(1, self.grid_size - 1),
-        )
+        # Keep every traversable cell in one connected region so the goal and
+        # all items remain reachable, even when few cells can be left open.
+        walkable_cell_count = self.grid_size * self.grid_size - self.num_obstacles
+        goal_positions = [
+            (y, x)
+            for y in range(1, self.grid_size)
+            for x in range(1, self.grid_size)
+            if y + x < walkable_cell_count
+        ]
+        if not goal_positions:
+            goal_positions = [
+                (y, x)
+                for y in range(self.grid_size)
+                for x in range(self.grid_size)
+                if (y, x) != (0, 0) and y + x < walkable_cell_count
+            ]
+        self.goal_pos = self._rng.choice(goal_positions)
         self.grid[self.goal_pos[0]][self.goal_pos[1]] = "G"
 
-        # Place items and obstacles without replacement so every accepted
-        # configuration is fully populated.
-        available_positions = [
-            (y, x)
-            for y in range(self.grid_size)
-            for x in range(self.grid_size)
-            if (y, x) != (0, 0) and (y, x) != self.goal_pos
-        ]
+        # Build a randomized shortest path to the goal, then expand it to the
+        # configured number of walkable cells without disconnecting the grid.
+        walkable_positions = {(0, 0)}
+        current_position = (0, 0)
+        while current_position != self.goal_pos:
+            y, x = current_position
+            goal_y, goal_x = self.goal_pos
+            next_positions = []
+            if y < goal_y:
+                next_positions.append((y + 1, x))
+            elif y > goal_y:
+                next_positions.append((y - 1, x))
+            if x < goal_x:
+                next_positions.append((y, x + 1))
+            elif x > goal_x:
+                next_positions.append((y, x - 1))
+            current_position = self._rng.choice(next_positions)
+            walkable_positions.add(current_position)
+
+        while len(walkable_positions) < walkable_cell_count:
+            frontier = {
+                (ny, nx)
+                for y, x in walkable_positions
+                for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1))
+                if 0 <= ny < self.grid_size
+                and 0 <= nx < self.grid_size
+                and (ny, nx) not in walkable_positions
+            }
+            walkable_positions.add(self._rng.choice(sorted(frontier)))
+
+        available_positions = sorted(walkable_positions - {(0, 0), self.goal_pos})
         self._rng.shuffle(available_positions)
 
         item_types = ["key", "gem", "coin", "token", "artifact"]
@@ -226,12 +261,11 @@ class PuzzleEnvironment(Environment):
             self.items[(y, x)] = item_type
             self.grid[y][x] = item_type[0].upper()
 
-        obstacle_positions = available_positions[
-            self.num_items : self.num_items + self.num_obstacles
-        ]
-        for y, x in obstacle_positions:
-            self.obstacles.add((y, x))
-            self.grid[y][x] = "#"
+        for y in range(self.grid_size):
+            for x in range(self.grid_size):
+                if (y, x) not in walkable_positions:
+                    self.obstacles.add((y, x))
+                    self.grid[y][x] = "#"
 
     def _get_cell(self, y: int, x: int) -> str:
         """Get the cell content at position (y, x)."""
