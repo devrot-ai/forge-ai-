@@ -8,8 +8,11 @@ enabling faster training by parallelizing episode collection.
 Usage:
     from envgen.environments.parallel_env import ParallelEnvironment
 
+    # Define make_env at module scope in your application. Because workers use
+    # the "spawn" start method, the factory must be picklable; avoid lambdas
+    # and nested functions.
     env = ParallelEnvironment(
-        env_factory=lambda: PuzzleEnvironment(config),
+        env_factory=make_env,
         num_workers=4,
     )
     obs_list = env.reset()
@@ -98,7 +101,8 @@ class ParallelEnvironment:
 
     This wrapper spawns multiple worker processes, each running its own
     environment instance. Actions can be sent to all workers simultaneously,
-    and results are collected from all workers.
+    and results are collected from all workers. The environment factory must
+    be picklable because workers use the ``spawn`` start method.
 
     Attributes:
         num_workers: Number of parallel environment workers.
