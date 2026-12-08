@@ -231,6 +231,29 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             self.assertTrue(close_marker.exists())
             self.assertEqual(close_marker.read_text(encoding="utf-8"), "closed")
 
+    def test_unexpected_worker_exit_closes_parent_pipe(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_exit_test", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_env_factory, config), num_workers=1
+        ) as env:
+            env.reset()
+            process = env._processes[0]
+            process.terminate()
+            process.join(timeout=5)
+
+            self.assertFalse(process.is_alive())
+            try:
+                pipe_readable = env._parent_conns[0].poll(1)
+            except OSError:
+                pipe_readable = True
+            self.assertTrue(pipe_readable)
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 0 exited unexpectedly during reset"
+            ):
+                env._receive_worker_results("reset")
+
     def test_partial_worker_startup_failure_cleans_up_started_workers(self):
         from multiprocessing.context import SpawnProcess
         from unittest.mock import patch
@@ -243,7 +266,6 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         env._env_factory = partial(_env_factory, config)
         env._closed = False
         env._parent_conns = []
-        env._worker_conns = []
         env._processes = []
         original_start = SpawnProcess.start
         started_processes = []

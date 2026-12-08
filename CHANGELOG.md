@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environment workers report initialization and command failures to the parent instead of leaving callers blocked.
 - Parallel environment workers invoke an environment's optional cleanup method during shutdown.
 - Parallel environment startup failures now close pipe endpoints and stop workers that already started.
+- Parallel environments close the parent's unused worker pipe endpoint so unexpected worker exits are detected instead of blocking result collection.
 
 ## [1.0.0a1] - 2026-12-03
 

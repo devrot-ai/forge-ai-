@@ -138,7 +138,6 @@ class ParallelEnvironment:
 
         # Start worker processes
         self._parent_conns = []
-        self._worker_conns = []
         self._processes = []
 
         self._start_workers()
@@ -162,8 +161,8 @@ class ParallelEnvironment:
                     raise
 
                 self._parent_conns.append(parent_conn)
-                self._worker_conns.append(worker_conn)
                 self._processes.append(proc)
+                worker_conn.close()
         except BaseException:
             self.close()
             raise
@@ -336,7 +335,7 @@ class ParallelEnvironment:
                 proc.terminate()
                 proc.join(timeout=5)
 
-        for conn in self._parent_conns + self._worker_conns:
+        for conn in self._parent_conns:
             try:
                 conn.close()
             except OSError:
