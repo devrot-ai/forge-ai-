@@ -122,6 +122,46 @@ class TestPPOAgentTorch(unittest.TestCase):
         self.assertAlmostEqual(metrics["policy_loss"], -1.2, places=5)
         self.assertEqual(agent.buffer, [])
 
+    @unittest.skipIf(
+        torch is None or torch.cuda.is_available(), "requires CPU-only execution"
+    )
+    def test_amp_training_runs_without_cuda(self):
+        agent = PPOAgentTorch(
+            config={
+                "use_amp": True,
+                "hidden_size": 4,
+                "num_layers": 1,
+                "ppo_epochs": 1,
+            }
+        )
+        agent.obs_dim = 10
+        agent.action_dim = 2
+        agent._init_networks(agent.obs_dim, agent.action_dim)
+
+        episode = Episode()
+        for _ in range(32):
+            episode.add_transition(
+                Transition(
+                    observation=Observation(state={}),
+                    action=Action("left"),
+                    reward=1.0,
+                    next_observation=Observation(state={}),
+                    done=True,
+                    info={
+                        "_agent": {
+                            "action_index": 0,
+                            "behavior_log_prob": math.log(0.5),
+                            "epsilon": 0.0,
+                            "action_count": 2,
+                        }
+                    },
+                )
+            )
+
+        metrics = agent.train([episode])
+
+        self.assertTrue(math.isfinite(metrics["policy_loss"]))
+
     def test_checkpoint_restores_model_configuration_and_optimizer(self):
         agent = PPOAgentTorch(
             config={

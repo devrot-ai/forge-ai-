@@ -355,7 +355,7 @@ class PPOAgentTorch(Agent):
             # Current policy probabilities (with AMP if enabled)
             if self.use_amp and self.scaler is not None:
                 with torch.amp.autocast(
-                    "cuda" if torch.cuda.is_available() else None,
+                    "cuda" if torch.cuda.is_available() else "cpu",
                     enabled=torch.cuda.is_available(),
                 ):
                     logits = self.policy_net(obs_tensor)
@@ -386,7 +386,7 @@ class PPOAgentTorch(Agent):
             # Value loss (with AMP if enabled)
             if self.use_amp and self.scaler is not None:
                 with torch.amp.autocast(
-                    "cuda" if torch.cuda.is_available() else None,
+                    "cuda" if torch.cuda.is_available() else "cpu",
                     enabled=torch.cuda.is_available(),
                 ):
                     current_values = self.value_net(obs_tensor).squeeze(-1)

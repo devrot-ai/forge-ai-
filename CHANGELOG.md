@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PPO checkpoints restore saved model settings and optimizer state for consistent training resumption.
 - PPO checkpoint loading preserves the saved agent identity.
 - PPO JSON checkpoint metadata excludes tensor state dictionaries stored in the binary checkpoint.
+- PPO AMP-enabled training now works on CPU-only systems with CUDA autocast disabled.
 
 ## [1.0.0a1] - 2026-12-03
 
