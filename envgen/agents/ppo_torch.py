@@ -237,8 +237,9 @@ class PPOAgentTorch(Agent):
         # Collect transitions from episodes
         transitions = []
         for episode in episodes:
-            for transition in episode.transitions:
-                transitions.append(transition)
+            for index, transition in enumerate(episode.transitions):
+                is_episode_end = index == len(episode.transitions) - 1
+                transitions.append((transition, is_episode_end))
 
         if not transitions:
             return {"policy_loss": 0.0, "value_loss": 0.0, "entropy": 0.0}
@@ -246,7 +247,7 @@ class PPOAgentTorch(Agent):
         # Initialize networks if not yet done
         if self.policy_net is None:
             self.obs_dim = self._get_obs_dim()
-            default_actions = self._reconstruct_actions(transitions[0])
+            default_actions = self._reconstruct_actions(transitions[0][0])
             self.action_dim = len(default_actions)
             self._init_networks(self.obs_dim, self.action_dim)
 
@@ -255,6 +256,7 @@ class PPOAgentTorch(Agent):
             [
                 {
                     "obs": self._flatten_observation(t.observation),
+                    "next_obs": self._flatten_observation(t.next_observation),
                     "action": self._get_rollout_metadata(t).get(
                         "action_index",
                         self._encode_action(t.action, self._reconstruct_actions(t)),
@@ -268,8 +270,9 @@ class PPOAgentTorch(Agent):
                     ),
                     "reward": t.reward,
                     "done": t.done,
+                    "episode_end": is_episode_end,
                 }
-                for t in transitions
+                for t, is_episode_end in transitions
             ]
         )
 
@@ -282,11 +285,15 @@ class PPOAgentTorch(Agent):
 
         # Convert buffer to tensors
         obs_array = np.array([b["obs"] for b in self.buffer], dtype=np.float32)
+        next_obs_array = np.array(
+            [b["next_obs"] for b in self.buffer], dtype=np.float32
+        )
         action_array = np.array([b["action"] for b in self.buffer], dtype=np.int64)
         reward_array = np.array([b["reward"] for b in self.buffer], dtype=np.float32)
         done_array = np.array([b["done"] for b in self.buffer], dtype=np.float32)
 
         obs_tensor = torch.FloatTensor(obs_array)
+        next_obs_tensor = torch.FloatTensor(next_obs_array)
         action_tensor = torch.LongTensor(action_array)
         reward_tensor = torch.FloatTensor(reward_array)
         done_tensor = torch.FloatTensor(done_array)
@@ -298,6 +305,7 @@ class PPOAgentTorch(Agent):
         # Compute GAE advantages
         with torch.no_grad():
             values = self.value_net(obs_tensor).squeeze(-1)
+            next_values = self.value_net(next_obs_tensor).squeeze(-1)
             old_policy_probs = torch.softmax(self.policy_net(obs_tensor), dim=-1)
             old_action_probs = old_policy_probs.gather(
                 1, action_tensor.unsqueeze(1)
@@ -320,25 +328,24 @@ class PPOAgentTorch(Agent):
                 if rollout["old_log_prob"] is None:
                     rollout["old_log_prob"] = old_log_probs[i].item()
 
-        # Bootstrap value for last state
-        last_value = 0.0
         advantages = torch.zeros_like(reward_tensor)
         gae = 0.0
 
         for t in reversed(range(len(reward_tensor))):
-            if t == len(reward_tensor) - 1:
-                next_value = last_value
-            else:
-                next_value = values[t + 1]
-
+            next_value = next_values[t]
             delta = (
                 reward_tensor[t]
                 + self.discount_factor * next_value * (1 - done_tensor[t])
                 - values[t]
             )
+            continuation = 0.0 if self.buffer[t]["episode_end"] else 1.0
             gae = (
                 delta
-                + self.discount_factor * self.gae_lambda * (1 - done_tensor[t]) * gae
+                + self.discount_factor
+                * self.gae_lambda
+                * (1 - done_tensor[t])
+                * continuation
+                * gae
             )
             advantages[t] = gae
 

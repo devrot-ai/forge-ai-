@@ -5,7 +5,7 @@ import math
 import os
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 try:
     import torch
@@ -121,6 +121,81 @@ class TestPPOAgentTorch(unittest.TestCase):
         # the ratio is 2.0 and PPO clips the positive-advantage objective at 1.2.
         self.assertAlmostEqual(metrics["policy_loss"], -1.2, places=5)
         self.assertEqual(agent.buffer, [])
+
+    def test_gae_bootstraps_truncated_episodes_without_crossing_boundaries(self):
+        agent = PPOAgentTorch(
+            config={
+                "hidden_size": 4,
+                "num_layers": 1,
+                "ppo_epochs": 1,
+                "discount_factor": 0.9,
+                "gae_lambda": 0.8,
+            }
+        )
+        agent.obs_dim = 10
+        agent.action_dim = 2
+        agent._init_networks(agent.obs_dim, agent.action_dim)
+
+        class ConstantValueNetwork(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.value = torch.nn.Parameter(torch.tensor(1.0))
+
+            def forward(self, observations):
+                return self.value.expand(observations.shape[0], 1)
+
+        agent.value_net = ConstantValueNetwork()
+        agent.optimizer = Mock()
+        episodes = []
+        reward_sequences = [[0.0] * 16, [1.0] * 16]
+        for rewards in reward_sequences:
+            episode = Episode()
+            for reward in rewards:
+                episode.add_transition(
+                    Transition(
+                        observation=Observation(state={}),
+                        action=Action("left"),
+                        reward=reward,
+                        next_observation=Observation(state={}),
+                        done=False,
+                        info={
+                            "_agent": {
+                                "action_index": 0,
+                                "behavior_log_prob": math.log(0.5),
+                            }
+                        },
+                    )
+                )
+            episodes.append(episode)
+
+        captured_targets = []
+        original_mse_loss = torch.nn.functional.mse_loss
+
+        def capture_target(predictions, targets, *args, **kwargs):
+            captured_targets.append(targets.detach().clone())
+            return original_mse_loss(predictions, targets, *args, **kwargs)
+
+        with patch("torch.nn.functional.mse_loss", side_effect=capture_target):
+            agent.train(episodes)
+
+        expected_advantages = []
+        for rewards in reward_sequences:
+            gae = 0.0
+            episode_advantages = []
+            for reward in reversed(rewards):
+                delta = reward + agent.discount_factor - 1.0
+                gae = delta + agent.discount_factor * agent.gae_lambda * gae
+                episode_advantages.append(gae)
+            expected_advantages.extend(reversed(episode_advantages))
+
+        expected_advantages = torch.tensor(expected_advantages, dtype=torch.float32)
+        expected_advantages = (expected_advantages - expected_advantages.mean()) / (
+            expected_advantages.std() + 1e-8
+        )
+        expected_targets = expected_advantages + 1.0
+
+        self.assertEqual(len(captured_targets), 1)
+        self.assertTrue(torch.allclose(captured_targets[0], expected_targets))
 
     @unittest.skipIf(
         torch is None or torch.cuda.is_available(), "requires CPU-only execution"
