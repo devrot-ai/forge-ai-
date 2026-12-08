@@ -127,6 +127,8 @@ class TextTaskEnvironment(Environment):
         info["hints_used"] = self.hints_used
 
         if self.submitted or self.current_step >= self.max_steps:
+            if not self.submitted and self.current_step >= self.max_steps:
+                info["truncated"] = True
             self._done = True
 
         return self.get_observation(), reward, self._done, info

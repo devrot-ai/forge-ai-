@@ -215,7 +215,10 @@ class ResourceEnvironment(Environment):
 
         # Check termination
         all_done = all(t["completed"] for t in self.tasks)
-        if all_done or self.current_step >= self.max_steps:
+        step_limit_reached = self.current_step >= self.max_steps
+        if step_limit_reached and not all_done:
+            info["truncated"] = True
+        if all_done or step_limit_reached:
             self._done = True
 
         # Bonus for completing all tasks

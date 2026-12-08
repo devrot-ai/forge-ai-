@@ -269,7 +269,12 @@ class PPOAgentTorch(Agent):
                         "action_count", self.action_dim
                     ),
                     "reward": t.reward,
-                    "done": t.done,
+                    "terminated": bool(
+                        t.done
+                        and not t.info.get(
+                            "truncated", t.info.get("TimeLimit.truncated", False)
+                        )
+                    ),
                     "episode_end": is_episode_end,
                 }
                 for t, is_episode_end in transitions
@@ -290,13 +295,15 @@ class PPOAgentTorch(Agent):
         )
         action_array = np.array([b["action"] for b in self.buffer], dtype=np.int64)
         reward_array = np.array([b["reward"] for b in self.buffer], dtype=np.float32)
-        done_array = np.array([b["done"] for b in self.buffer], dtype=np.float32)
+        terminated_array = np.array(
+            [b["terminated"] for b in self.buffer], dtype=np.float32
+        )
 
         obs_tensor = torch.FloatTensor(obs_array)
         next_obs_tensor = torch.FloatTensor(next_obs_array)
         action_tensor = torch.LongTensor(action_array)
         reward_tensor = torch.FloatTensor(reward_array)
-        done_tensor = torch.FloatTensor(done_array)
+        terminated_tensor = torch.FloatTensor(terminated_array)
         action_epsilon_tensor = torch.FloatTensor([b["epsilon"] for b in self.buffer])
         action_count_tensor = torch.FloatTensor(
             [b["action_count"] or self.action_dim for b in self.buffer]
@@ -335,7 +342,7 @@ class PPOAgentTorch(Agent):
             next_value = next_values[t]
             delta = (
                 reward_tensor[t]
-                + self.discount_factor * next_value * (1 - done_tensor[t])
+                + self.discount_factor * next_value * (1 - terminated_tensor[t])
                 - values[t]
             )
             continuation = 0.0 if self.buffer[t]["episode_end"] else 1.0
@@ -343,7 +350,7 @@ class PPOAgentTorch(Agent):
                 delta
                 + self.discount_factor
                 * self.gae_lambda
-                * (1 - done_tensor[t])
+                * (1 - terminated_tensor[t])
                 * continuation
                 * gae
             )

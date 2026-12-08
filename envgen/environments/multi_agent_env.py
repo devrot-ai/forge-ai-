@@ -253,6 +253,8 @@ class MultiAgentEnvironment(Environment):
             self._done = True
 
         if self.current_step + 1 >= self.max_steps:
+            if not self._done:
+                info["truncated"] = True
             self._done = True
             if self.winner is None:
                 if self.agent_inventory > self.opponent_inventory:
@@ -414,6 +416,9 @@ class MultiAgentEnvironment(Environment):
             self._done = True
 
         if self.current_step >= self.max_steps:
+            if not self._done:
+                for info in infos:
+                    info["truncated"] = True
             self._done = True
             if self.winner is None and not self.cooperation_mode:
                 if inventories[0] > inventories[1]:

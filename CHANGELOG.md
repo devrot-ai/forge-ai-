@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PPO JSON checkpoint metadata excludes tensor state dictionaries stored in the binary checkpoint.
 - PPO AMP-enabled training now works on CPU-only systems with CUDA autocast disabled.
 - PPO GAE now bootstraps truncated episodes from their next observations and resets advantage propagation at episode boundaries.
+- Time-limit endings are now distinguished from natural termination across environments, PPO training, and the Gymnasium adapter.
 
 ## [1.0.0a1] - 2026-12-03
 

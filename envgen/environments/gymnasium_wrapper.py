@@ -177,10 +177,9 @@ class GymnasiumEnvironment(_GymBase):
         # Extract features
         features = self._extract_features(obs)
 
-        # Gymnasium uses terminated and truncated separately
-        # We treat 'done' as terminated (natural end)
-        terminated = done
-        truncated = self._env.current_step >= self._env.max_steps
+        # Preserve the distinction between natural termination and time limits.
+        truncated = bool(info.get("truncated", False))
+        terminated = bool(done and not truncated)
 
         # Add metadata to info
         info["raw_observation"] = obs.to_dict()

@@ -222,6 +222,8 @@ class MazeEnvironment(Environment):
 
         self.current_step += 1
         if self.current_step >= self.max_steps:
+            if not self._done:
+                info["truncated"] = True
             self._done = True
 
         # Apply noise

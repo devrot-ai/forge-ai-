@@ -148,21 +148,24 @@ class TestPPOAgentTorch(unittest.TestCase):
         agent.optimizer = Mock()
         episodes = []
         reward_sequences = [[0.0] * 16, [1.0] * 16]
-        for rewards in reward_sequences:
+        for episode_index, rewards in enumerate(reward_sequences):
             episode = Episode()
-            for reward in rewards:
+            for index, reward in enumerate(rewards):
+                is_final_transition = index == len(rewards) - 1
+                truncated = is_final_transition and episode_index == 0
                 episode.add_transition(
                     Transition(
                         observation=Observation(state={}),
                         action=Action("left"),
                         reward=reward,
                         next_observation=Observation(state={}),
-                        done=False,
+                        done=is_final_transition,
                         info={
                             "_agent": {
                                 "action_index": 0,
                                 "behavior_log_prob": math.log(0.5),
-                            }
+                            },
+                            "truncated": truncated,
                         },
                     )
                 )
@@ -179,12 +182,21 @@ class TestPPOAgentTorch(unittest.TestCase):
             agent.train(episodes)
 
         expected_advantages = []
-        for rewards in reward_sequences:
+        for episode_index, rewards in enumerate(reward_sequences):
             gae = 0.0
             episode_advantages = []
-            for reward in reversed(rewards):
-                delta = reward + agent.discount_factor - 1.0
-                gae = delta + agent.discount_factor * agent.gae_lambda * gae
+            for index in reversed(range(len(rewards))):
+                is_final_transition = index == len(rewards) - 1
+                bootstraps = not is_final_transition or episode_index == 0
+                reward = rewards[index]
+                delta = reward + agent.discount_factor * float(bootstraps) - 1.0
+                gae = (
+                    delta
+                    + agent.discount_factor
+                    * agent.gae_lambda
+                    * float(not is_final_transition)
+                    * gae
+                )
                 episode_advantages.append(gae)
             expected_advantages.extend(reversed(episode_advantages))
 
