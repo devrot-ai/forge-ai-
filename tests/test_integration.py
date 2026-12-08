@@ -110,6 +110,7 @@ class TestFullPipeline(unittest.TestCase):
         self.assertIsInstance(results, list)
         self.assertGreater(len(results), 0)
         from envgen.utils.types import EvaluationResult
+
         self.assertIsInstance(results[0], EvaluationResult)
 
     def test_pipeline_checkpoint_save_resume(self):
@@ -122,7 +123,9 @@ class TestFullPipeline(unittest.TestCase):
             checkpoint_dir = pipeline1._save_checkpoint(tmp_dir)
 
             # The checkpoint file is created inside the directory
-            checkpoint_files = [f for f in os.listdir(tmp_dir) if f.startswith("checkpoint_cycle")]
+            checkpoint_files = [
+                f for f in os.listdir(tmp_dir) if f.startswith("checkpoint_cycle")
+            ]
             self.assertGreater(len(checkpoint_files), 0)
 
             checkpoint_path = os.path.join(tmp_dir, checkpoint_files[0])
@@ -190,9 +193,7 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         ) as env:
             for seeds in ([42], [42, 43, 44]):
                 with self.subTest(seeds=seeds):
-                    with self.assertRaisesRegex(
-                        ValueError, "Expected 2 seeds, got"
-                    ):
+                    with self.assertRaisesRegex(ValueError, "Expected 2 seeds, got"):
                         env.reset(seeds=seeds)
 
     def test_worker_initialization_errors_are_reported(self):
@@ -201,9 +202,7 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         with ParallelEnvironment(
             env_factory=_failing_env_factory, num_workers=1
         ) as env:
-            with self.assertRaisesRegex(
-                RuntimeError, "environment setup failed"
-            ):
+            with self.assertRaisesRegex(RuntimeError, "environment setup failed"):
                 env.reset()
 
     def test_worker_command_errors_are_reported(self):
@@ -231,6 +230,48 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
 
             self.assertTrue(close_marker.exists())
             self.assertEqual(close_marker.read_text(encoding="utf-8"), "closed")
+
+    def test_partial_worker_startup_failure_cleans_up_started_workers(self):
+        from multiprocessing.context import SpawnProcess
+        from unittest.mock import patch
+
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_startup_test", description="Test")
+        env = ParallelEnvironment.__new__(ParallelEnvironment)
+        env.num_workers = 2
+        env._env_factory = partial(_env_factory, config)
+        env._closed = False
+        env._parent_conns = []
+        env._worker_conns = []
+        env._processes = []
+        original_start = SpawnProcess.start
+        started_processes = []
+        start_count = 0
+
+        def fail_second_start(process):
+            nonlocal start_count
+            start_count += 1
+            if start_count == 2:
+                raise RuntimeError("simulated worker startup failure")
+            original_start(process)
+            started_processes.append(process)
+
+        try:
+            with patch.object(SpawnProcess, "start", new=fail_second_start):
+                with self.assertRaisesRegex(
+                    RuntimeError, "simulated worker startup failure"
+                ):
+                    env._start_workers()
+
+            self.assertEqual(len(started_processes), 1)
+            self.assertFalse(started_processes[0].is_alive())
+        finally:
+            env.close()
+            for process in started_processes:
+                if process.is_alive():
+                    process.terminate()
+                    process.join(timeout=5)
 
 
 class TestEarlyStoppingIntegration(unittest.TestCase):
@@ -401,9 +442,7 @@ class TestBenchmarkRunnerIntegration(unittest.TestCase):
 
         self.assertEqual(report["settings"]["num_seeds"], 2)
         self.assertEqual(report["results"][0]["seeds"], result.seeds)
-        self.assertEqual(
-            report["results"][0]["seed_score_std"], result.seed_score_std
-        )
+        self.assertEqual(report["results"][0]["seed_score_std"], result.seed_score_std)
         self.assertEqual(report["baseline_agent"]["name"], "random_baseline")
 
     def test_seeded_benchmark_repeats_identically(self):

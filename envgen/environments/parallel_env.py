@@ -145,19 +145,28 @@ class ParallelEnvironment:
 
     def _start_workers(self):
         """Start all worker processes and establish connections."""
-        for i in range(self.num_workers):
-            parent_conn, worker_conn = mp.Pipe(duplex=True)
-            ctx = mp.get_context("spawn")
-            proc = ctx.Process(
-                target=_worker_pipe,
-                args=(parent_conn, worker_conn, self._env_factory),
-                daemon=True,
-            )
-            proc.start()
+        ctx = mp.get_context("spawn")
+        try:
+            for _ in range(self.num_workers):
+                parent_conn, worker_conn = mp.Pipe(duplex=True)
+                try:
+                    proc = ctx.Process(
+                        target=_worker_pipe,
+                        args=(parent_conn, worker_conn, self._env_factory),
+                        daemon=True,
+                    )
+                    proc.start()
+                except BaseException:
+                    parent_conn.close()
+                    worker_conn.close()
+                    raise
 
-            self._parent_conns.append(parent_conn)
-            self._worker_conns.append(worker_conn)
-            self._processes.append(proc)
+                self._parent_conns.append(parent_conn)
+                self._worker_conns.append(worker_conn)
+                self._processes.append(proc)
+        except BaseException:
+            self.close()
+            raise
 
     def _receive_worker_results(self, operation: str) -> List[Any]:
         """Collect worker replies and raise after draining all pending results."""
@@ -325,6 +334,7 @@ class ParallelEnvironment:
             proc.join(timeout=5)
             if proc.is_alive():
                 proc.terminate()
+                proc.join(timeout=5)
 
         for conn in self._parent_conns + self._worker_conns:
             try:
