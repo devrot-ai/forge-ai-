@@ -30,6 +30,19 @@ def _env_factory(config):
     return PuzzleEnvironment(config)
 
 
+def _failing_env_factory():
+    raise ValueError("environment setup failed")
+
+
+class _FailingStepPuzzleEnvironment(PuzzleEnvironment):
+    def step(self, action):
+        raise ValueError("environment step failed")
+
+
+def _failing_step_env_factory(config):
+    return _FailingStepPuzzleEnvironment(config)
+
+
 class TestFullPipeline(unittest.TestCase):
     """Integration tests for the full training pipeline."""
 
@@ -168,6 +181,28 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
                         ValueError, "Expected 2 seeds, got"
                     ):
                         env.reset(seeds=seeds)
+
+    def test_worker_initialization_errors_are_reported(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        with ParallelEnvironment(
+            env_factory=_failing_env_factory, num_workers=1
+        ) as env:
+            with self.assertRaisesRegex(
+                RuntimeError, "environment setup failed"
+            ):
+                env.reset()
+
+    def test_worker_command_errors_are_reported(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_step_error", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_failing_step_env_factory, config), num_workers=1
+        ) as env:
+            env.reset()
+            with self.assertRaisesRegex(RuntimeError, "environment step failed"):
+                env.step([Action("noop")])
 
 
 class TestEarlyStoppingIntegration(unittest.TestCase):

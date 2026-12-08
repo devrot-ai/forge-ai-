@@ -44,41 +44,48 @@ def _worker_pipe(
     # Close the parent end in the worker
     parent_conn.close()
 
-    env = env_factory()
+    env = None
+    initialization_error = None
+    try:
+        env = env_factory()
+    except Exception as exc:
+        initialization_error = (
+            f"environment initialization failed: {type(exc).__name__}: {exc}"
+        )
 
     while True:
         try:
             command, data = worker_conn.recv()
-        except Exception:
+        except (EOFError, OSError):
             worker_conn.close()
             return
 
-        if command == "reset":
-            seed = data
-            if seed is not None:
-                env.seed(seed)
-            obs = env.reset()
-            worker_conn.send(obs)
-
-        elif command == "step":
-            action = data
-            obs, reward, done, info = env.step(action)
-            worker_conn.send((obs, reward, done, info))
-
-        elif command == "get_actions":
-            actions = env.get_available_actions()
-            worker_conn.send(actions)
-
-        elif command == "render":
-            rendered = env.render()
-            worker_conn.send(rendered)
-
-        elif command == "close":
+        if command == "close":
             worker_conn.close()
             return
 
-        else:
-            worker_conn.send(None)
+        if initialization_error is not None:
+            worker_conn.send((False, initialization_error))
+            continue
+
+        try:
+            if command == "reset":
+                seed = data
+                if seed is not None:
+                    env.seed(seed)
+                result = env.reset()
+            elif command == "step":
+                result = env.step(data)
+            elif command == "get_actions":
+                result = env.get_available_actions()
+            elif command == "render":
+                result = env.render()
+            else:
+                result = None
+            worker_conn.send((True, result))
+        except Exception as exc:
+            error = f"{command} failed: {type(exc).__name__}: {exc}"
+            worker_conn.send((False, error))
 
 
 class ParallelEnvironment:
@@ -147,6 +154,45 @@ class ParallelEnvironment:
             self._worker_conns.append(worker_conn)
             self._processes.append(proc)
 
+    def _receive_worker_results(self, operation: str) -> List[Any]:
+        """Collect worker replies and raise after draining all pending results."""
+        results = []
+        errors = []
+        for worker_index, parent_conn in enumerate(self._parent_conns):
+            try:
+                response = parent_conn.recv()
+                if (
+                    not isinstance(response, tuple)
+                    or len(response) != 2
+                    or not isinstance(response[0], bool)
+                ):
+                    raise RuntimeError("worker returned an invalid response")
+                succeeded, result = response
+                if not succeeded:
+                    raise RuntimeError(result)
+                results.append(result)
+            except (EOFError, OSError) as exc:
+                results.append(None)
+                errors.append(
+                    RuntimeError(
+                        f"Parallel environment worker {worker_index} exited "
+                        f"unexpectedly during {operation}"
+                    )
+                )
+                errors[-1].__cause__ = exc
+            except RuntimeError as exc:
+                results.append(None)
+                errors.append(
+                    RuntimeError(
+                        f"Parallel environment worker {worker_index} failed "
+                        f"during {operation}: {exc}"
+                    )
+                )
+
+        if errors:
+            raise errors[0]
+        return results
+
     def reset(self, seeds: Optional[List[int]] = None) -> List[Observation]:
         """Reset all parallel environments.
 
@@ -172,11 +218,7 @@ class ParallelEnvironment:
         for parent_conn, seed in zip(self._parent_conns, seeds):
             parent_conn.send(("reset", seed))
 
-        # Collect observations
-        self._obs_list = []
-        for parent_conn in self._parent_conns:
-            obs = parent_conn.recv()
-            self._obs_list.append(obs)
+        self._obs_list = self._receive_worker_results("reset")
 
         self._dones = [False] * self.num_workers
         return self._obs_list
@@ -207,14 +249,13 @@ class ParallelEnvironment:
                 # Already done, send noop
                 parent_conn.send(("step", Action(action_type="noop")))
 
-        # Collect results
+        results = self._receive_worker_results("step")
         obs_list = []
         reward_list = []
         done_list = []
         info_list = []
 
-        for i, parent_conn in enumerate(self._parent_conns):
-            result = parent_conn.recv()
+        for i, result in enumerate(results):
             obs, reward, done, info = result
             obs_list.append(obs)
             reward_list.append(reward)
@@ -237,12 +278,7 @@ class ParallelEnvironment:
         for parent_conn in self._parent_conns:
             parent_conn.send(("get_actions", None))
 
-        all_actions = []
-        for parent_conn in self._parent_conns:
-            actions = parent_conn.recv()
-            all_actions.append(actions)
-
-        return all_actions
+        return self._receive_worker_results("get_available_actions")
 
     def render(self) -> List[str]:
         """Render all parallel environments.
@@ -256,12 +292,7 @@ class ParallelEnvironment:
         for parent_conn in self._parent_conns:
             parent_conn.send(("render", None))
 
-        rendered = []
-        for parent_conn in self._parent_conns:
-            r = parent_conn.recv()
-            rendered.append(r)
-
-        return rendered
+        return self._receive_worker_results("render")
 
     @property
     def dones(self) -> List[bool]:
