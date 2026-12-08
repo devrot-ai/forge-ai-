@@ -155,6 +155,20 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
                         env_factory=lambda: None, num_workers=num_workers
                     )
 
+    def test_reset_requires_one_seed_per_worker(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_seed_test", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_env_factory, config), num_workers=2
+        ) as env:
+            for seeds in ([42], [42, 43, 44]):
+                with self.subTest(seeds=seeds):
+                    with self.assertRaisesRegex(
+                        ValueError, "Expected 2 seeds, got"
+                    ):
+                        env.reset(seeds=seeds)
+
 
 class TestEarlyStoppingIntegration(unittest.TestCase):
     """Integration tests for early stopping."""

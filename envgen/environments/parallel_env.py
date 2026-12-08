@@ -165,10 +165,12 @@ class ParallelEnvironment:
                 seeds = [self._base_seed + i for i in range(self.num_workers)]
             else:
                 seeds = [None] * self.num_workers
+        elif len(seeds) != self.num_workers:
+            raise ValueError(f"Expected {self.num_workers} seeds, got {len(seeds)}")
 
         # Send reset commands to all workers
-        for i, parent_conn in enumerate(self._parent_conns):
-            parent_conn.send(("reset", seeds[i] if i < len(seeds) else None))
+        for parent_conn, seed in zip(self._parent_conns, seeds):
+            parent_conn.send(("reset", seed))
 
         # Collect observations
         self._obs_list = []

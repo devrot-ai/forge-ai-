@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PPO GAE now bootstraps truncated episodes from their next observations and resets advantage propagation at episode boundaries.
 - Time-limit endings are now distinguished from natural termination across environments, PPO training, and the Gymnasium adapter.
 - Parallel environments reject non-positive, fractional, and boolean worker counts before starting processes.
+- Parallel environment resets require exactly one seed per worker when seeds are supplied explicitly.
 
 ## [1.0.0a1] - 2026-12-03
 
