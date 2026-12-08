@@ -107,6 +107,14 @@ class ParallelEnvironment:
             num_workers: Number of parallel worker processes.
             seed: Optional base seed for reproducibility.
         """
+        self._closed = True
+        if (
+            isinstance(num_workers, bool)
+            or not isinstance(num_workers, int)
+            or num_workers <= 0
+        ):
+            raise ValueError("num_workers must be a positive integer")
+
         self.num_workers = num_workers
         self._env_factory = env_factory
         self._base_seed = seed

@@ -143,6 +143,18 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             self.assertEqual(len(rewards), 2)
             self.assertEqual(len(dones), 2)
 
+    def test_num_workers_must_be_positive_integer(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        for num_workers in (0, -1, 1.5, True):
+            with self.subTest(num_workers=num_workers):
+                with self.assertRaisesRegex(
+                    ValueError, "num_workers must be a positive integer"
+                ):
+                    ParallelEnvironment(
+                        env_factory=lambda: None, num_workers=num_workers
+                    )
+
 
 class TestEarlyStoppingIntegration(unittest.TestCase):
     """Integration tests for early stopping."""
