@@ -43,6 +43,19 @@ def _failing_step_env_factory(config):
     return _FailingStepPuzzleEnvironment(config)
 
 
+class _CloseTrackingPuzzleEnvironment(PuzzleEnvironment):
+    def __init__(self, config, close_marker):
+        super().__init__(config)
+        self._close_marker = close_marker
+
+    def close(self):
+        Path(self._close_marker).write_text("closed", encoding="utf-8")
+
+
+def _close_tracking_env_factory(config, close_marker):
+    return _CloseTrackingPuzzleEnvironment(config, close_marker)
+
+
 class TestFullPipeline(unittest.TestCase):
     """Integration tests for the full training pipeline."""
 
@@ -203,6 +216,21 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             env.reset()
             with self.assertRaisesRegex(RuntimeError, "environment step failed"):
                 env.step([Action("noop")])
+
+    def test_worker_closes_environment_on_shutdown(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_close_test", description="Test")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            close_marker = Path(tmp_dir) / "environment-closed"
+            with ParallelEnvironment(
+                env_factory=partial(_close_tracking_env_factory, config, close_marker),
+                num_workers=1,
+            ) as env:
+                env.reset()
+
+            self.assertTrue(close_marker.exists())
+            self.assertEqual(close_marker.read_text(encoding="utf-8"), "closed")
 
 
 class TestEarlyStoppingIntegration(unittest.TestCase):

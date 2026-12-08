@@ -61,7 +61,12 @@ def _worker_pipe(
             return
 
         if command == "close":
-            worker_conn.close()
+            try:
+                close_env = getattr(env, "close", None)
+                if callable(close_env):
+                    close_env()
+            finally:
+                worker_conn.close()
             return
 
         if initialization_error is not None:
