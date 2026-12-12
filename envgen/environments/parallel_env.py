@@ -151,7 +151,7 @@ class ParallelEnvironment:
         ctx = mp.get_context("spawn")
         try:
             for _ in range(self.num_workers):
-                parent_conn, worker_conn = mp.Pipe(duplex=True)
+                parent_conn, worker_conn = ctx.Pipe(duplex=True)
                 try:
                     proc = ctx.Process(
                         target=_worker_pipe,
