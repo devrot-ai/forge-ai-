@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environments close the parent's unused worker pipe endpoint so unexpected worker exits are detected instead of blocking result collection.
 - Parallel environment command dispatch reports unexpected worker exits consistently and shuts down unsynchronized workers.
 - Parallel environment pipes now use the same explicit multiprocessing context as their worker processes.
+- Parallel environments now stop healthy workers when a peer exits while results are being collected.
 
 ## [1.0.0a1] - 2026-12-03
 

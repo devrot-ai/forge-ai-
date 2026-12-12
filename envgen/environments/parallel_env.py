@@ -175,6 +175,7 @@ class ParallelEnvironment:
         """Collect worker replies and raise after draining all pending results."""
         results = []
         errors = []
+        unexpected_worker_exit = False
         for worker_index, parent_conn in enumerate(self._parent_conns):
             try:
                 response = parent_conn.recv()
@@ -189,6 +190,7 @@ class ParallelEnvironment:
                     raise RuntimeError(result)
                 results.append(result)
             except (EOFError, OSError) as exc:
+                unexpected_worker_exit = True
                 results.append(None)
                 errors.append(
                     RuntimeError(
@@ -207,6 +209,8 @@ class ParallelEnvironment:
                 )
 
         if errors:
+            if unexpected_worker_exit:
+                self.close()
             raise errors[0]
         return results
 

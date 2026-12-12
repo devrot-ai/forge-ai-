@@ -43,6 +43,21 @@ def _failing_step_env_factory(config):
     return _FailingStepPuzzleEnvironment(config)
 
 
+class _ExitOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def step(self, action):
+        if self._worker_seed == 1:
+            os._exit(1)
+        return super().step(action)
+
+
+def _exit_on_seeded_step_env_factory(config):
+    return _ExitOnSeededStepPuzzleEnvironment(config)
+
+
 class _CloseTrackingPuzzleEnvironment(PuzzleEnvironment):
     def __init__(self, config, close_marker):
         super().__init__(config)
@@ -270,6 +285,24 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
                 RuntimeError, "worker 1 exited unexpectedly during reset"
             ):
                 env.reset()
+
+            self.assertTrue(env._closed)
+            self.assertFalse(env._processes[0].is_alive())
+
+    def test_worker_exit_during_result_collection_closes_other_workers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_step_exit_test", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_exit_on_seeded_step_env_factory, config),
+            num_workers=2,
+        ) as env:
+            env.reset(seeds=[0, 1])
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1 exited unexpectedly during step"
+            ):
+                env.step([Action("noop"), Action("noop")])
 
             self.assertTrue(env._closed)
             self.assertFalse(env._processes[0].is_alive())
