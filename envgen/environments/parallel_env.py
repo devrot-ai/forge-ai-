@@ -22,6 +22,7 @@ Usage:
 
 from __future__ import annotations
 
+import math
 import multiprocessing as mp
 import random
 import sys
@@ -114,6 +115,7 @@ class ParallelEnvironment:
         env_factory: Callable[[], Environment],
         num_workers: int = 4,
         seed: Optional[int] = None,
+        worker_timeout: Optional[float] = None,
     ):
         """Initialize parallel environment workers.
 
@@ -122,6 +124,8 @@ class ParallelEnvironment:
                 The same factory is used for all workers.
             num_workers: Number of parallel worker processes.
             seed: Optional base seed for reproducibility.
+            worker_timeout: Optional maximum time in seconds to wait for all
+                workers to respond to one operation. Defaults to no timeout.
         """
         self._closed = True
         if (
@@ -130,10 +134,26 @@ class ParallelEnvironment:
             or num_workers <= 0
         ):
             raise ValueError("num_workers must be a positive integer")
+        if worker_timeout is not None:
+            if isinstance(worker_timeout, bool) or not isinstance(
+                worker_timeout, (int, float)
+            ):
+                raise ValueError(
+                    "worker_timeout must be a positive finite number or None"
+                )
+            try:
+                is_finite_timeout = math.isfinite(worker_timeout)
+            except OverflowError:
+                is_finite_timeout = False
+            if not is_finite_timeout or worker_timeout <= 0:
+                raise ValueError(
+                    "worker_timeout must be a positive finite number or None"
+                )
 
         self.num_workers = num_workers
         self._env_factory = env_factory
         self._base_seed = seed
+        self._worker_timeout = worker_timeout
 
         # Track worker state
         self._dones = [False] * num_workers
@@ -176,8 +196,26 @@ class ParallelEnvironment:
         results = []
         errors = []
         unexpected_worker_exit = False
+        timed_out = False
+        deadline = (
+            time.monotonic() + self._worker_timeout
+            if self._worker_timeout is not None
+            else None
+        )
         for worker_index, parent_conn in enumerate(self._parent_conns):
             try:
+                if deadline is not None:
+                    remaining = max(0.0, deadline - time.monotonic())
+                    if not parent_conn.poll(remaining):
+                        timed_out = True
+                        results.append(None)
+                        errors.append(
+                            RuntimeError(
+                                f"Parallel environment worker {worker_index} timed "
+                                f"out during {operation}"
+                            )
+                        )
+                        continue
                 response = parent_conn.recv()
                 if (
                     not isinstance(response, tuple)
@@ -209,7 +247,7 @@ class ParallelEnvironment:
                 )
 
         if errors:
-            if unexpected_worker_exit:
+            if unexpected_worker_exit or timed_out:
                 self.close()
             raise errors[0]
         return results
@@ -350,7 +388,7 @@ class ParallelEnvironment:
 
     def close(self):
         """Close all worker processes and connections."""
-        if self._closed:
+        if getattr(self, "_closed", True):
             return
 
         self._closed = True

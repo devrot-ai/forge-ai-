@@ -10,6 +10,7 @@ import os
 import shutil
 import statistics
 import tempfile
+import time
 import unittest
 from functools import partial
 from pathlib import Path
@@ -39,8 +40,18 @@ class _FailingStepPuzzleEnvironment(PuzzleEnvironment):
         raise ValueError("environment step failed")
 
 
+class _DelayedStepPuzzleEnvironment(PuzzleEnvironment):
+    def step(self, action):
+        time.sleep(0.25)
+        return super().step(action)
+
+
 def _failing_step_env_factory(config):
     return _FailingStepPuzzleEnvironment(config)
+
+
+def _delayed_step_env_factory(config):
+    return _DelayedStepPuzzleEnvironment(config)
 
 
 class _ExitOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
@@ -198,6 +209,46 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
                     ParallelEnvironment(
                         env_factory=lambda: None, num_workers=num_workers
                     )
+
+    def test_worker_timeout_must_be_positive_finite_number(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        for worker_timeout in (0, -1, float("inf"), float("nan"), True, "1"):
+            with self.subTest(worker_timeout=worker_timeout):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "worker_timeout must be a positive finite number or None",
+                ):
+                    ParallelEnvironment(
+                        env_factory=lambda: None, worker_timeout=worker_timeout
+                    )
+
+    def test_close_handles_partial_initialization(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        env = ParallelEnvironment.__new__(ParallelEnvironment)
+        env.close()
+
+    def test_worker_timeout_stops_unresponsive_worker(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_timeout_test", description="Test")
+        env = ParallelEnvironment(
+            env_factory=partial(_delayed_step_env_factory, config),
+            num_workers=1,
+        )
+        try:
+            env.reset()
+            # Exclude process startup time from this operation-timeout assertion.
+            env._worker_timeout = 0.05
+
+            with self.assertRaisesRegex(RuntimeError, "worker 0 timed out during step"):
+                env.step([Action("noop")])
+
+            self.assertTrue(env._closed)
+            self.assertFalse(env._processes[0].is_alive())
+        finally:
+            env.close()
 
     def test_reset_requires_one_seed_per_worker(self):
         from envgen.environments.parallel_env import ParallelEnvironment
