@@ -254,6 +254,26 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             ):
                 env._receive_worker_results("reset")
 
+    def test_reset_after_worker_exit_closes_other_workers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_reset_exit_test", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_env_factory, config), num_workers=2
+        ) as env:
+            env.reset()
+            process = env._processes[1]
+            process.terminate()
+            process.join(timeout=5)
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1 exited unexpectedly during reset"
+            ):
+                env.reset()
+
+            self.assertTrue(env._closed)
+            self.assertFalse(env._processes[0].is_alive())
+
     def test_partial_worker_startup_failure_cleans_up_started_workers(self):
         from multiprocessing.context import SpawnProcess
         from unittest.mock import patch

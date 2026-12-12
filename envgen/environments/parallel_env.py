@@ -210,6 +210,27 @@ class ParallelEnvironment:
             raise errors[0]
         return results
 
+    def _send_command(
+        self,
+        worker_index: int,
+        command: str,
+        data: Any,
+        operation: Optional[str] = None,
+    ) -> None:
+        """Send a command, closing the wrapper if dispatch leaves it unsynchronized."""
+        try:
+            self._parent_conns[worker_index].send((command, data))
+        except (EOFError, OSError) as exc:
+            self.close()
+            operation = operation or command
+            raise RuntimeError(
+                f"Parallel environment worker {worker_index} exited "
+                f"unexpectedly during {operation}"
+            ) from exc
+        except Exception:
+            self.close()
+            raise
+
     def reset(self, seeds: Optional[List[int]] = None) -> List[Observation]:
         """Reset all parallel environments.
 
@@ -232,8 +253,8 @@ class ParallelEnvironment:
             raise ValueError(f"Expected {self.num_workers} seeds, got {len(seeds)}")
 
         # Send reset commands to all workers
-        for parent_conn, seed in zip(self._parent_conns, seeds):
-            parent_conn.send(("reset", seed))
+        for worker_index, seed in enumerate(seeds):
+            self._send_command(worker_index, "reset", seed)
 
         self._obs_list = self._receive_worker_results("reset")
 
@@ -259,12 +280,12 @@ class ParallelEnvironment:
             raise ValueError(f"Expected {self.num_workers} actions, got {len(actions)}")
 
         # Send actions to all workers
-        for i, (parent_conn, action) in enumerate(zip(self._parent_conns, actions)):
+        for i, action in enumerate(actions):
             if not self._dones[i]:
-                parent_conn.send(("step", action))
+                self._send_command(i, "step", action)
             else:
                 # Already done, send noop
-                parent_conn.send(("step", Action(action_type="noop")))
+                self._send_command(i, "step", Action(action_type="noop"))
 
         results = self._receive_worker_results("step")
         obs_list = []
@@ -292,8 +313,10 @@ class ParallelEnvironment:
         if self._closed:
             raise RuntimeError("ParallelEnvironment is closed")
 
-        for parent_conn in self._parent_conns:
-            parent_conn.send(("get_actions", None))
+        for worker_index in range(self.num_workers):
+            self._send_command(
+                worker_index, "get_actions", None, operation="get_available_actions"
+            )
 
         return self._receive_worker_results("get_available_actions")
 
@@ -306,8 +329,8 @@ class ParallelEnvironment:
         if self._closed:
             raise RuntimeError("ParallelEnvironment is closed")
 
-        for parent_conn in self._parent_conns:
-            parent_conn.send(("render", None))
+        for worker_index in range(self.num_workers):
+            self._send_command(worker_index, "render", None)
 
         return self._receive_worker_results("render")
 
