@@ -306,7 +306,7 @@ class ParallelEnvironment:
         self._dones = [False] * self.num_workers
         self._last_infos = [{} for _ in range(self.num_workers)]
         self._has_reset = True
-        return self._obs_list
+        return deepcopy(self._obs_list)
 
     def step(
         self, actions: List[Action]
@@ -343,18 +343,18 @@ class ParallelEnvironment:
 
         for i in range(self.num_workers):
             if self._dones[i]:
-                obs = self._obs_list[i]
+                obs = deepcopy(self._obs_list[i])
                 reward = 0.0
                 done = True
                 info = deepcopy(self._last_infos[i])
             else:
                 obs, reward, done, info = active_results[i]
+                self._obs_list[i] = deepcopy(obs)
             obs_list.append(obs)
             reward_list.append(reward)
             done_list.append(done)
             info_list.append(info)
             self._dones[i] = done
-            self._obs_list[i] = obs
             self._last_infos[i] = deepcopy(info)
 
         return obs_list, reward_list, done_list, info_list
@@ -397,7 +397,7 @@ class ParallelEnvironment:
     @property
     def observations(self) -> List[Observation]:
         """Current observations for each worker."""
-        return self._obs_list.copy()
+        return deepcopy(self._obs_list)
 
     def close(self):
         """Close all worker processes and connections."""

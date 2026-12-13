@@ -446,6 +446,31 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             repeated_infos = env.step([Action("noop")])[3]
             self.assertEqual(repeated_infos[0]["nested"]["step_numbers"], [1])
 
+    def test_completed_worker_terminal_observation_is_isolated(self):
+        from copy import deepcopy
+
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_done_observation", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_done_once_env_factory, config), num_workers=1
+        ) as env:
+            initial_observations = env.reset(seeds=[0])
+            expected_initial_observation = deepcopy(initial_observations[0])
+            initial_observations[0].state["position"][0] = 99
+            self.assertEqual(env.observations[0], expected_initial_observation)
+
+            first_result = env.step([Action("noop")])
+            expected_observation = deepcopy(first_result[0][0])
+
+            first_result[0][0].state["position"][0] = 99
+            next_observations = env.step([Action("noop")])[0]
+            self.assertEqual(next_observations[0], expected_observation)
+
+            next_observations[0].state["position"][1] = 99
+            repeated_observations = env.step([Action("noop")])[0]
+            self.assertEqual(repeated_observations[0], expected_observation)
+
     def test_completed_worker_does_not_block_active_peers(self):
         from envgen.environments.parallel_env import ParallelEnvironment
 
