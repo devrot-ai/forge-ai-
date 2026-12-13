@@ -228,6 +228,29 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             self.assertEqual(len(rewards), 2)
             self.assertEqual(len(dones), 2)
 
+    def test_step_requires_reset_and_leaves_workers_available(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(
+            name="parallel_step_before_reset",
+            description="Test",
+            parameters={"noise_level": 0},
+        )
+        env = ParallelEnvironment(
+            env_factory=partial(_env_factory, config), num_workers=1
+        )
+        try:
+            with self.assertRaisesRegex(
+                RuntimeError, "must be reset before stepping"
+            ):
+                env.step([Action("noop")])
+
+            self.assertFalse(env._closed)
+            self.assertEqual(len(env.reset()), 1)
+            self.assertEqual(env.step([Action("noop")])[1], [-0.01])
+        finally:
+            env.close()
+
     def test_num_workers_must_be_positive_integer(self):
         from envgen.environments.parallel_env import ParallelEnvironment
 

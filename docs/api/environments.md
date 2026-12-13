@@ -69,6 +69,9 @@ Gymnasium compatibility wrapper.
 
 Parallel environment execution with multiprocessing.
 
+Call `reset()` before `step()`; stepping before the first reset raises `RuntimeError`
+without shutting down the worker pool.
+
 `worker_timeout` optionally limits how long the wrapper waits for all workers to
 reply to an operation. It defaults to `None` (no timeout); when a timeout is
 reached, the wrapper shuts down the worker pool and raises `RuntimeError`.

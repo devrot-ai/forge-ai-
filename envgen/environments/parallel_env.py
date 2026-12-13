@@ -158,6 +158,7 @@ class ParallelEnvironment:
         # Track worker state
         self._dones = [False] * num_workers
         self._obs_list: List[Observation] = [None] * num_workers  # type: ignore
+        self._has_reset = False
         self._closed = False
 
         # Start worker processes
@@ -296,6 +297,7 @@ class ParallelEnvironment:
         self._obs_list = self._receive_worker_results("reset")
 
         self._dones = [False] * self.num_workers
+        self._has_reset = True
         return self._obs_list
 
     def step(
@@ -312,6 +314,8 @@ class ParallelEnvironment:
         """
         if self._closed:
             raise RuntimeError("ParallelEnvironment is closed")
+        if not self._has_reset:
+            raise RuntimeError("ParallelEnvironment must be reset before stepping")
 
         if len(actions) != self.num_workers:
             raise ValueError(f"Expected {self.num_workers} actions, got {len(actions)}")
