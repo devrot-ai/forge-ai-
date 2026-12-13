@@ -158,6 +158,7 @@ class ParallelEnvironment:
         # Track worker state
         self._dones = [False] * num_workers
         self._obs_list: List[Observation] = [None] * num_workers  # type: ignore
+        self._last_infos: List[Dict[str, Any]] = [{} for _ in range(num_workers)]
         self._has_reset = False
         self._closed = False
 
@@ -192,16 +193,21 @@ class ParallelEnvironment:
             self.close()
             raise
 
-    def _receive_worker_results(self, operation: str) -> List[Any]:
+    def _receive_worker_results(
+        self, operation: str, worker_indices: Optional[List[int]] = None
+    ) -> List[Any]:
         """Collect worker replies and raise after draining all pending results."""
         results = []
         errors = []
+        if worker_indices is None:
+            worker_indices = list(range(self.num_workers))
         deadline = (
             time.monotonic() + self._worker_timeout
             if self._worker_timeout is not None
             else None
         )
-        for worker_index, parent_conn in enumerate(self._parent_conns):
+        for worker_index in worker_indices:
+            parent_conn = self._parent_conns[worker_index]
             try:
                 if deadline is not None:
                     remaining = max(0.0, deadline - time.monotonic())
@@ -297,6 +303,7 @@ class ParallelEnvironment:
         self._obs_list = self._receive_worker_results("reset")
 
         self._dones = [False] * self.num_workers
+        self._last_infos = [{} for _ in range(self.num_workers)]
         self._has_reset = True
         return self._obs_list
 
@@ -320,28 +327,34 @@ class ParallelEnvironment:
         if len(actions) != self.num_workers:
             raise ValueError(f"Expected {self.num_workers} actions, got {len(actions)}")
 
-        # Send actions to all workers
+        active_worker_indices = []
         for i, action in enumerate(actions):
             if not self._dones[i]:
                 self._send_command(i, "step", action)
-            else:
-                # Already done, send noop
-                self._send_command(i, "step", Action(action_type="noop"))
+                active_worker_indices.append(i)
 
-        results = self._receive_worker_results("step")
+        results = self._receive_worker_results("step", active_worker_indices)
+        active_results = dict(zip(active_worker_indices, results))
         obs_list = []
         reward_list = []
         done_list = []
         info_list = []
 
-        for i, result in enumerate(results):
-            obs, reward, done, info = result
+        for i in range(self.num_workers):
+            if self._dones[i]:
+                obs = self._obs_list[i]
+                reward = 0.0
+                done = True
+                info = self._last_infos[i]
+            else:
+                obs, reward, done, info = active_results[i]
             obs_list.append(obs)
             reward_list.append(reward)
             done_list.append(done)
             info_list.append(info)
             self._dones[i] = done
             self._obs_list[i] = obs
+            self._last_infos[i] = dict(info)
 
         return obs_list, reward_list, done_list, info_list
 

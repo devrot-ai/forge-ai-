@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environments now shut down the worker pool after any worker command fails, avoiding partially advanced batches.
 - Parallel environment shutdown now shares its graceful and forced-join timeouts across workers instead of waiting once per worker.
 - Parallel environments reject steps before the first reset instead of operating on uninitialized worker state.
+- Parallel environments keep completed workers at their terminal observation until reset instead of stepping them again.
 
 ## [1.0.0a1] - 2026-12-03
 

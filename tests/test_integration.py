@@ -40,6 +40,27 @@ class _FailingStepPuzzleEnvironment(PuzzleEnvironment):
         raise ValueError("environment step failed")
 
 
+class _DoneOncePuzzleEnvironment(PuzzleEnvironment):
+    def __init__(self, config):
+        super().__init__(config)
+        self._step_calls = 0
+        self._worker_seed = None
+
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def reset(self):
+        self._step_calls = 0
+        return super().reset()
+
+    def step(self, action):
+        self._step_calls += 1
+        observation, reward, done, info = super().step(action)
+        info["step_calls"] = self._step_calls
+        return observation, reward, self._worker_seed == 0 or done, info
+
+
 class _FailOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
     def seed(self, seed):
         super().seed(seed)
@@ -70,6 +91,10 @@ class _DelayedSeededStepPuzzleEnvironment(PuzzleEnvironment):
 
 def _failing_step_env_factory(config):
     return _FailingStepPuzzleEnvironment(config)
+
+
+def _done_once_env_factory(config):
+    return _DoneOncePuzzleEnvironment(config)
 
 
 def _fail_on_seeded_step_env_factory(config):
@@ -240,9 +265,7 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             env_factory=partial(_env_factory, config), num_workers=1
         )
         try:
-            with self.assertRaisesRegex(
-                RuntimeError, "must be reset before stepping"
-            ):
+            with self.assertRaisesRegex(RuntimeError, "must be reset before stepping"):
                 env.step([Action("noop")])
 
             self.assertFalse(env._closed)
@@ -394,6 +417,50 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "environment step failed"):
                 env.step([Action("noop")])
 
+    def test_completed_workers_are_not_stepped_again(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_done_once", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_done_once_env_factory, config), num_workers=1
+        ) as env:
+            env.reset(seeds=[0])
+            first_result = env.step([Action("noop")])
+            self.assertEqual(first_result[2], [True])
+
+            terminal_observation = first_result[0][0]
+            first_result[3][0]["step_calls"] = 99
+            next_observations, rewards, dones, infos = env.step(
+                [Action("move", {"direction": "right"})]
+            )
+
+            self.assertEqual(next_observations, [terminal_observation])
+            self.assertEqual(rewards, [0.0])
+            self.assertEqual(dones, [True])
+            self.assertEqual(infos[0]["step_calls"], 1)
+
+    def test_completed_worker_does_not_block_active_peers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_done_peer", description="Test")
+        with ParallelEnvironment(
+            env_factory=partial(_done_once_env_factory, config), num_workers=2
+        ) as env:
+            env.reset(seeds=[0, 1])
+            first_result = env.step([Action("noop"), Action("noop")])
+            self.assertEqual(first_result[2], [True, False])
+
+            terminal_observation = first_result[0][0]
+            next_observations, rewards, dones, infos = env.step(
+                [Action("move", {"direction": "right"}), Action("noop")]
+            )
+
+            self.assertEqual(next_observations[0], terminal_observation)
+            self.assertEqual(rewards[0], 0.0)
+            self.assertEqual(dones, [True, False])
+            self.assertEqual(infos[0]["step_calls"], 1)
+            self.assertEqual(infos[1]["step_calls"], 2)
+
     def test_worker_command_error_closes_unsynchronized_workers(self):
         from envgen.environments.parallel_env import ParallelEnvironment
 
@@ -405,9 +472,7 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         try:
             env.reset(seeds=[0, 1])
 
-            with self.assertRaisesRegex(
-                RuntimeError, "seeded environment step failed"
-            ):
+            with self.assertRaisesRegex(RuntimeError, "seeded environment step failed"):
                 env.step([Action("noop"), Action("noop")])
 
             self.assertTrue(env._closed)

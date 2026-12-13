@@ -72,6 +72,10 @@ Parallel environment execution with multiprocessing.
 Call `reset()` before `step()`; stepping before the first reset raises `RuntimeError`
 without shutting down the worker pool.
 
+Workers that return `done=True` are not stepped again until the next reset.
+Subsequent vector steps return the cached terminal observation, zero reward,
+`done=True`, and the terminal step's info for those workers.
+
 `worker_timeout` optionally limits how long the wrapper waits for all workers to
 reply to an operation. It defaults to `None` (no timeout); when a timeout is
 reached, the wrapper shuts down the worker pool and raises `RuntimeError`.
