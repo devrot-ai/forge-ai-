@@ -58,44 +58,45 @@ def _worker_pipe(
             f"environment initialization failed: {type(exc).__name__}: {exc}"
         )
 
-    while True:
-        try:
-            command, data = worker_conn.recv()
-        except (EOFError, OSError):
-            worker_conn.close()
-            return
-
-        if command == "close":
+    try:
+        while True:
             try:
-                close_env = getattr(env, "close", None)
-                if callable(close_env):
-                    close_env()
-            finally:
-                worker_conn.close()
-            return
+                command, data = worker_conn.recv()
+            except (EOFError, OSError):
+                return
 
-        if initialization_error is not None:
-            worker_conn.send((False, initialization_error))
-            continue
+            if command == "close":
+                return
 
+            if initialization_error is not None:
+                worker_conn.send((False, initialization_error))
+                continue
+
+            try:
+                if command == "reset":
+                    seed = data
+                    if seed is not None:
+                        env.seed(seed)
+                    result = env.reset()
+                elif command == "step":
+                    result = env.step(data)
+                elif command == "get_actions":
+                    result = env.get_available_actions()
+                elif command == "render":
+                    result = env.render()
+                else:
+                    result = None
+                worker_conn.send((True, result))
+            except Exception as exc:
+                error = f"{command} failed: {type(exc).__name__}: {exc}"
+                worker_conn.send((False, error))
+    finally:
         try:
-            if command == "reset":
-                seed = data
-                if seed is not None:
-                    env.seed(seed)
-                result = env.reset()
-            elif command == "step":
-                result = env.step(data)
-            elif command == "get_actions":
-                result = env.get_available_actions()
-            elif command == "render":
-                result = env.render()
-            else:
-                result = None
-            worker_conn.send((True, result))
-        except Exception as exc:
-            error = f"{command} failed: {type(exc).__name__}: {exc}"
-            worker_conn.send((False, error))
+            close_env = getattr(env, "close", None)
+            if callable(close_env):
+                close_env()
+        finally:
+            worker_conn.close()
 
 
 class ParallelEnvironment:

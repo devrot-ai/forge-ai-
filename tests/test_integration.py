@@ -527,6 +527,28 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             self.assertTrue(close_marker.exists())
             self.assertEqual(close_marker.read_text(encoding="utf-8"), "closed")
 
+    def test_worker_closes_environment_when_parent_disconnects(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_disconnect_test", description="Test")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            close_marker = Path(tmp_dir) / "environment-closed"
+            env = ParallelEnvironment(
+                env_factory=partial(_close_tracking_env_factory, config, close_marker),
+                num_workers=1,
+            )
+            env.reset()
+            process = env._processes[0]
+            env._parent_conns[0].close()
+
+            process.join(timeout=5)
+            try:
+                self.assertFalse(process.is_alive())
+                self.assertTrue(close_marker.exists())
+                self.assertEqual(close_marker.read_text(encoding="utf-8"), "closed")
+            finally:
+                env.close()
+
     def test_environment_initialization_failure_closes_workers(self):
         from envgen.environments.parallel_env import ParallelEnvironment
 

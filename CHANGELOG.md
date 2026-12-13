@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environment resets require exactly one seed per worker when seeds are supplied explicitly.
 - Parallel environment workers report initialization and command failures to the parent instead of leaving callers blocked.
 - Parallel environment workers invoke an environment's optional cleanup method during shutdown.
+- Parallel environment workers also clean up environments when the parent connection closes unexpectedly.
 - Parallel environment startup failures now close pipe endpoints and stop workers that already started.
 - Parallel environments close the parent's unused worker pipe endpoint so unexpected worker exits are detected instead of blocking result collection.
 - Parallel environment command dispatch reports unexpected worker exits consistently and shuts down unsynchronized workers.
