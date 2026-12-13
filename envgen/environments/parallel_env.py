@@ -27,6 +27,7 @@ import multiprocessing as mp
 import random
 import sys
 import time
+from copy import deepcopy
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
 from envgen.environments.base import Environment, EnvironmentConfig
@@ -345,7 +346,7 @@ class ParallelEnvironment:
                 obs = self._obs_list[i]
                 reward = 0.0
                 done = True
-                info = self._last_infos[i]
+                info = deepcopy(self._last_infos[i])
             else:
                 obs, reward, done, info = active_results[i]
             obs_list.append(obs)
@@ -354,7 +355,7 @@ class ParallelEnvironment:
             info_list.append(info)
             self._dones[i] = done
             self._obs_list[i] = obs
-            self._last_infos[i] = dict(info)
+            self._last_infos[i] = deepcopy(info)
 
         return obs_list, reward_list, done_list, info_list
 

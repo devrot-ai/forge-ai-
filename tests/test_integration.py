@@ -58,6 +58,7 @@ class _DoneOncePuzzleEnvironment(PuzzleEnvironment):
         self._step_calls += 1
         observation, reward, done, info = super().step(action)
         info["step_calls"] = self._step_calls
+        info["nested"] = {"step_numbers": [self._step_calls]}
         return observation, reward, self._worker_seed == 0 or done, info
 
 
@@ -430,6 +431,7 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
 
             terminal_observation = first_result[0][0]
             first_result[3][0]["step_calls"] = 99
+            first_result[3][0]["nested"]["step_numbers"][0] = 99
             next_observations, rewards, dones, infos = env.step(
                 [Action("move", {"direction": "right"})]
             )
@@ -438,6 +440,11 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             self.assertEqual(rewards, [0.0])
             self.assertEqual(dones, [True])
             self.assertEqual(infos[0]["step_calls"], 1)
+            self.assertEqual(infos[0]["nested"]["step_numbers"], [1])
+
+            infos[0]["nested"]["step_numbers"][0] = 88
+            repeated_infos = env.step([Action("noop")])[3]
+            self.assertEqual(repeated_infos[0]["nested"]["step_numbers"], [1])
 
     def test_completed_worker_does_not_block_active_peers(self):
         from envgen.environments.parallel_env import ParallelEnvironment
