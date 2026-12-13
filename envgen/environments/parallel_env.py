@@ -196,6 +196,7 @@ class ParallelEnvironment:
         results = []
         errors = []
         unexpected_worker_exit = False
+        initialization_failed = False
         timed_out = False
         deadline = (
             time.monotonic() + self._worker_timeout
@@ -225,6 +226,10 @@ class ParallelEnvironment:
                     raise RuntimeError("worker returned an invalid response")
                 succeeded, result = response
                 if not succeeded:
+                    if isinstance(result, str) and result.startswith(
+                        "environment initialization failed:"
+                    ):
+                        initialization_failed = True
                     raise RuntimeError(result)
                 results.append(result)
             except (EOFError, OSError) as exc:
@@ -247,7 +252,7 @@ class ParallelEnvironment:
                 )
 
         if errors:
-            if unexpected_worker_exit or timed_out:
+            if unexpected_worker_exit or initialization_failed or timed_out:
                 self.close()
             raise errors[0]
         return results

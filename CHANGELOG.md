@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environment pipes now use the same explicit multiprocessing context as their worker processes.
 - Parallel environments now stop healthy workers when a peer exits while results are being collected.
 - Parallel environments support an optional worker-response timeout to detect and clean up stalled workers.
+- Parallel environments now shut down the worker pool when environment initialization fails.
 
 ## [1.0.0a1] - 2026-12-03
 

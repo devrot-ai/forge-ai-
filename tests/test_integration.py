@@ -46,12 +46,27 @@ class _DelayedStepPuzzleEnvironment(PuzzleEnvironment):
         return super().step(action)
 
 
+class _DelayedSeededStepPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def step(self, action):
+        if self._worker_seed == 1:
+            time.sleep(1)
+        return super().step(action)
+
+
 def _failing_step_env_factory(config):
     return _FailingStepPuzzleEnvironment(config)
 
 
 def _delayed_step_env_factory(config):
     return _DelayedStepPuzzleEnvironment(config)
+
+
+def _delayed_seeded_step_env_factory(config):
+    return _DelayedSeededStepPuzzleEnvironment(config)
 
 
 class _ExitOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
@@ -250,6 +265,29 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         finally:
             env.close()
 
+    def test_worker_timeout_stops_all_workers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(
+            name="parallel_timeout_peers_test", description="Test"
+        )
+        env = ParallelEnvironment(
+            env_factory=partial(_delayed_seeded_step_env_factory, config),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 1])
+            # Exclude process startup and reset time from the operation timeout.
+            env._worker_timeout = 0.25
+
+            with self.assertRaisesRegex(RuntimeError, "worker 1 timed out during step"):
+                env.step([Action("noop"), Action("noop")])
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+        finally:
+            env.close()
+
     def test_reset_requires_one_seed_per_worker(self):
         from envgen.environments.parallel_env import ParallelEnvironment
 
@@ -296,6 +334,21 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
 
             self.assertTrue(close_marker.exists())
             self.assertEqual(close_marker.read_text(encoding="utf-8"), "closed")
+
+    def test_environment_initialization_failure_closes_workers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        env = ParallelEnvironment(env_factory=_failing_env_factory, num_workers=2)
+        try:
+            with self.assertRaisesRegex(
+                RuntimeError, "environment initialization failed: ValueError"
+            ):
+                env.reset()
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+        finally:
+            env.close()
 
     def test_unexpected_worker_exit_closes_parent_pipe(self):
         from envgen.environments.parallel_env import ParallelEnvironment

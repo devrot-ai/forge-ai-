@@ -69,6 +69,11 @@ Gymnasium compatibility wrapper.
 
 Parallel environment execution with multiprocessing.
 
+`worker_timeout` optionally limits how long the wrapper waits for all workers to
+reply to an operation. It defaults to `None` (no timeout); when a timeout is
+reached, the wrapper shuts down the worker pool and raises `RuntimeError`.
+Because workers use the `spawn` start method, `env_factory` must be picklable.
+
 ::: envgen.environments.parallel_env.ParallelEnvironment
     options:
       show_source: true
