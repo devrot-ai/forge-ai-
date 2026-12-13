@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environments support an optional worker-response timeout to detect and clean up stalled workers.
 - Parallel environments now shut down the worker pool when environment initialization fails.
 - Parallel environments now shut down the worker pool after any worker command fails, avoiding partially advanced batches.
+- Parallel environment shutdown now shares its graceful and forced-join timeouts across workers instead of waiting once per worker.
 
 ## [1.0.0a1] - 2026-12-03
 

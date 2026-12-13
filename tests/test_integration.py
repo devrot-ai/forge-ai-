@@ -259,6 +259,42 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         env = ParallelEnvironment.__new__(ParallelEnvironment)
         env.close()
 
+    def test_close_uses_shared_worker_shutdown_timeout(self):
+        from unittest.mock import patch
+
+        from envgen.environments import parallel_env
+
+        clock = [0.0]
+
+        class FakeProcess:
+            def __init__(self):
+                self.join_timeouts = []
+                self.alive = True
+
+            def join(self, timeout=None):
+                self.join_timeouts.append(timeout)
+                if self.alive:
+                    clock[0] += timeout or 0
+
+            def is_alive(self):
+                return self.alive
+
+            def terminate(self):
+                self.alive = False
+
+        env = parallel_env.ParallelEnvironment.__new__(parallel_env.ParallelEnvironment)
+        env._closed = False
+        env._parent_conns = []
+        env._processes = [FakeProcess(), FakeProcess()]
+
+        with patch.object(parallel_env.time, "monotonic", side_effect=lambda: clock[0]):
+            env.close()
+
+        self.assertEqual(
+            [process.join_timeouts[0] for process in env._processes], [5, 0]
+        )
+        self.assertTrue(all(not process.is_alive() for process in env._processes))
+
     def test_worker_timeout_stops_unresponsive_worker(self):
         from envgen.environments.parallel_env import ParallelEnvironment
 

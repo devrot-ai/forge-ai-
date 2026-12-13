@@ -393,11 +393,19 @@ class ParallelEnvironment:
             except OSError:
                 continue
 
+        shutdown_deadline = time.monotonic() + 5
         for proc in self._processes:
-            proc.join(timeout=5)
+            proc.join(timeout=max(0, shutdown_deadline - time.monotonic()))
+
+        processes_to_join = []
+        for proc in self._processes:
             if proc.is_alive():
                 proc.terminate()
-                proc.join(timeout=5)
+                processes_to_join.append(proc)
+
+        termination_deadline = time.monotonic() + 5
+        for proc in processes_to_join:
+            proc.join(timeout=max(0, termination_deadline - time.monotonic()))
 
         for conn in self._parent_conns:
             try:
