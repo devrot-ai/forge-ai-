@@ -73,6 +73,18 @@ class _FailOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
         return super().step(action)
 
 
+class _MalformedOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def step(self, action):
+        result = super().step(action)
+        if self._worker_seed == 1:
+            return result[:3]
+        return result
+
+
 class _DelayedStepPuzzleEnvironment(PuzzleEnvironment):
     def step(self, action):
         time.sleep(0.25)
@@ -100,6 +112,10 @@ def _done_once_env_factory(config):
 
 def _fail_on_seeded_step_env_factory(config):
     return _FailOnSeededStepPuzzleEnvironment(config)
+
+
+def _malformed_on_seeded_step_env_factory(config):
+    return _MalformedOnSeededStepPuzzleEnvironment(config)
 
 
 def _delayed_step_env_factory(config):
@@ -509,6 +525,29 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
 
             self.assertTrue(env._closed)
             self.assertTrue(all(not process.is_alive() for process in env._processes))
+        finally:
+            env.close()
+
+    def test_malformed_step_result_closes_workers_without_updating_cache(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_malformed_step", description="Test")
+        env = ParallelEnvironment(
+            env_factory=partial(_malformed_on_seeded_step_env_factory, config),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 1])
+            previous_observations = env.observations
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1.*invalid step result"
+            ):
+                env.step([Action("noop"), Action("noop")])
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+            self.assertEqual(env.observations, previous_observations)
         finally:
             env.close()
 

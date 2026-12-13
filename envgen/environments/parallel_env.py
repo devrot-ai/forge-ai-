@@ -337,6 +337,14 @@ class ParallelEnvironment:
 
         results = self._receive_worker_results("step", active_worker_indices)
         active_results = dict(zip(active_worker_indices, results))
+        for worker_index, result in active_results.items():
+            if not isinstance(result, tuple) or len(result) != 4:
+                self.close()
+                raise RuntimeError(
+                    f"Parallel environment worker {worker_index} returned an invalid "
+                    "step result; expected a 4-item tuple"
+                )
+
         obs_list = []
         reward_list = []
         done_list = []
