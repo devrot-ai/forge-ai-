@@ -195,9 +195,6 @@ class ParallelEnvironment:
         """Collect worker replies and raise after draining all pending results."""
         results = []
         errors = []
-        unexpected_worker_exit = False
-        initialization_failed = False
-        timed_out = False
         deadline = (
             time.monotonic() + self._worker_timeout
             if self._worker_timeout is not None
@@ -208,7 +205,6 @@ class ParallelEnvironment:
                 if deadline is not None:
                     remaining = max(0.0, deadline - time.monotonic())
                     if not parent_conn.poll(remaining):
-                        timed_out = True
                         results.append(None)
                         errors.append(
                             RuntimeError(
@@ -226,14 +222,9 @@ class ParallelEnvironment:
                     raise RuntimeError("worker returned an invalid response")
                 succeeded, result = response
                 if not succeeded:
-                    if isinstance(result, str) and result.startswith(
-                        "environment initialization failed:"
-                    ):
-                        initialization_failed = True
                     raise RuntimeError(result)
                 results.append(result)
             except (EOFError, OSError) as exc:
-                unexpected_worker_exit = True
                 results.append(None)
                 errors.append(
                     RuntimeError(
@@ -252,8 +243,7 @@ class ParallelEnvironment:
                 )
 
         if errors:
-            if unexpected_worker_exit or initialization_failed or timed_out:
-                self.close()
+            self.close()
             raise errors[0]
         return results
 

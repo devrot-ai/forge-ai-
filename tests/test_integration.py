@@ -40,6 +40,17 @@ class _FailingStepPuzzleEnvironment(PuzzleEnvironment):
         raise ValueError("environment step failed")
 
 
+class _FailOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def step(self, action):
+        if self._worker_seed == 1:
+            raise ValueError("seeded environment step failed")
+        return super().step(action)
+
+
 class _DelayedStepPuzzleEnvironment(PuzzleEnvironment):
     def step(self, action):
         time.sleep(0.25)
@@ -59,6 +70,10 @@ class _DelayedSeededStepPuzzleEnvironment(PuzzleEnvironment):
 
 def _failing_step_env_factory(config):
     return _FailingStepPuzzleEnvironment(config)
+
+
+def _fail_on_seeded_step_env_factory(config):
+    return _FailOnSeededStepPuzzleEnvironment(config)
 
 
 def _delayed_step_env_factory(config):
@@ -319,6 +334,27 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
             env.reset()
             with self.assertRaisesRegex(RuntimeError, "environment step failed"):
                 env.step([Action("noop")])
+
+    def test_worker_command_error_closes_unsynchronized_workers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_command_error", description="Test")
+        env = ParallelEnvironment(
+            env_factory=partial(_fail_on_seeded_step_env_factory, config),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 1])
+
+            with self.assertRaisesRegex(
+                RuntimeError, "seeded environment step failed"
+            ):
+                env.step([Action("noop"), Action("noop")])
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+        finally:
+            env.close()
 
     def test_worker_closes_environment_on_shutdown(self):
         from envgen.environments.parallel_env import ParallelEnvironment
