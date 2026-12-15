@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environments reject malformed worker step results and close the pool before cached state can become inconsistent.
 - Parallel environments reject step responses with invalid field types before updating cached state.
 - Parallel environments reject non-finite worker rewards before updating cached state.
+- Parallel environments reject malformed worker reset observations before updating cached state.
 
 ## [1.0.0a1] - 2026-12-03
 

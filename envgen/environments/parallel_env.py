@@ -310,7 +310,16 @@ class ParallelEnvironment:
         for worker_index, seed in enumerate(seeds):
             self._send_command(worker_index, "reset", seed)
 
-        self._obs_list = self._receive_worker_results("reset")
+        observations = self._receive_worker_results("reset")
+        for worker_index, observation in enumerate(observations):
+            if not isinstance(observation, Observation):
+                self.close()
+                raise RuntimeError(
+                    f"Parallel environment worker {worker_index} returned an invalid "
+                    "reset result; expected an Observation"
+                )
+
+        self._obs_list = observations
 
         self._dones = [False] * self.num_workers
         self._last_infos = [{} for _ in range(self.num_workers)]
