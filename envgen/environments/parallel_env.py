@@ -35,6 +35,13 @@ from envgen.environments.base import Environment, EnvironmentConfig
 from envgen.utils.types import Action, Observation
 
 
+def _is_finite_real(value: Real) -> bool:
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+
 def _worker_pipe(
     parent_conn,
     worker_conn,
@@ -345,13 +352,14 @@ class ParallelEnvironment:
                 or not isinstance(result[0], Observation)
                 or isinstance(result[1], bool)
                 or not isinstance(result[1], Real)
+                or not _is_finite_real(result[1])
                 or not isinstance(result[2], bool)
                 or not isinstance(result[3], dict)
             ):
                 self.close()
                 raise RuntimeError(
                     f"Parallel environment worker {worker_index} returned an invalid "
-                    "step result; expected an Observation, numeric reward, boolean "
+                    "step result; expected an Observation, finite numeric reward, boolean "
                     "done flag, and info dictionary"
                 )
 
