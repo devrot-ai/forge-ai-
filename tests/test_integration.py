@@ -426,6 +426,44 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         env = ParallelEnvironment.__new__(ParallelEnvironment)
         env.close()
 
+    def test_close_continues_after_eof_on_worker_connection(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        class FakeConnection:
+            def __init__(self, fail_on_send=False):
+                self.fail_on_send = fail_on_send
+                self.closed = False
+
+            def send(self, message):
+                if self.fail_on_send:
+                    raise EOFError
+
+            def close(self):
+                self.closed = True
+
+        class FakeProcess:
+            def __init__(self):
+                self.joined = False
+
+            def join(self, timeout=None):
+                self.joined = True
+
+            def is_alive(self):
+                return False
+
+            def terminate(self):
+                raise AssertionError("a stopped process should not be terminated")
+
+        env = ParallelEnvironment.__new__(ParallelEnvironment)
+        env._closed = False
+        env._parent_conns = [FakeConnection(fail_on_send=True), FakeConnection()]
+        env._processes = [FakeProcess(), FakeProcess()]
+
+        env.close()
+
+        self.assertTrue(all(process.joined for process in env._processes))
+        self.assertTrue(all(conn.closed for conn in env._parent_conns))
+
     def test_close_uses_shared_worker_shutdown_timeout(self):
         from unittest.mock import patch
 

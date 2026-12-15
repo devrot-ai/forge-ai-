@@ -478,7 +478,7 @@ class ParallelEnvironment:
         for parent_conn in self._parent_conns:
             try:
                 parent_conn.send(("close", None))
-            except OSError:
+            except (EOFError, OSError):
                 continue
 
         shutdown_deadline = time.monotonic() + 5
