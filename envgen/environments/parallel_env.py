@@ -376,22 +376,43 @@ class ParallelEnvironment:
         reward_list = []
         done_list = []
         info_list = []
+        next_observations = self._obs_list.copy()
+        next_infos = self._last_infos.copy()
+        next_dones = self._dones.copy()
 
         for i in range(self.num_workers):
             if self._dones[i]:
-                obs = deepcopy(self._obs_list[i])
+                try:
+                    obs = deepcopy(self._obs_list[i])
+                    info = deepcopy(self._last_infos[i])
+                except Exception as exc:
+                    self.close()
+                    raise RuntimeError(
+                        f"Parallel environment worker {i} could not isolate its "
+                        "cached terminal result"
+                    ) from exc
                 reward = 0.0
                 done = True
-                info = deepcopy(self._last_infos[i])
             else:
                 obs, reward, done, info = active_results[i]
-                self._obs_list[i] = deepcopy(obs)
+                try:
+                    next_observations[i] = deepcopy(obs)
+                    next_infos[i] = deepcopy(info)
+                except Exception as exc:
+                    self.close()
+                    raise RuntimeError(
+                        f"Parallel environment worker {i} returned a step result "
+                        "that could not be isolated"
+                    ) from exc
+                next_dones[i] = done
             obs_list.append(obs)
             reward_list.append(reward)
             done_list.append(done)
             info_list.append(info)
-            self._dones[i] = done
-            self._last_infos[i] = deepcopy(info)
+
+        self._obs_list = next_observations
+        self._last_infos = next_infos
+        self._dones = next_dones
 
         return obs_list, reward_list, done_list, info_list
 

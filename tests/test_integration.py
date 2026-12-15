@@ -109,6 +109,38 @@ class _NonFiniteRewardOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
         return result
 
 
+class _NonCopyableObservationValue:
+    def __deepcopy__(self, memo):
+        raise TypeError("test observation cannot be copied")
+
+
+class _NonCopyableObservationOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def step(self, action):
+        result = super().step(action)
+        if self._worker_seed == 1:
+            observation = Observation(state={"value": _NonCopyableObservationValue()})
+            return observation, result[1], result[2], result[3]
+        return result
+
+
+class _NonCopyableInfoOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def step(self, action):
+        result = super().step(action)
+        if self._worker_seed == 1:
+            return result[0], result[1], result[2], {
+                "value": _NonCopyableObservationValue()
+            }
+        return result
+
+
 class _MalformedOnSeededResetPuzzleEnvironment(PuzzleEnvironment):
     def seed(self, seed):
         super().seed(seed)
@@ -160,6 +192,14 @@ def _malformed_field_on_seeded_step_env_factory(config):
 
 def _non_finite_reward_on_seeded_step_env_factory(config):
     return _NonFiniteRewardOnSeededStepPuzzleEnvironment(config)
+
+
+def _non_copyable_observation_on_seeded_step_env_factory(config):
+    return _NonCopyableObservationOnSeededStepPuzzleEnvironment(config)
+
+
+def _non_copyable_info_on_seeded_step_env_factory(config):
+    return _NonCopyableInfoOnSeededStepPuzzleEnvironment(config)
 
 
 def _malformed_on_seeded_reset_env_factory(config):
@@ -636,6 +676,62 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
 
             with self.assertRaisesRegex(
                 RuntimeError, "worker 1.*invalid step result"
+            ):
+                env.step([Action("noop"), Action("noop")])
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+            self.assertEqual(env.observations, previous_observations)
+        finally:
+            env.close()
+
+    def test_non_copyable_step_observation_closes_workers_without_updating_cache(
+        self,
+    ):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(
+            name="parallel_non_copyable_observation", description="Test"
+        )
+        env = ParallelEnvironment(
+            env_factory=partial(
+                _non_copyable_observation_on_seeded_step_env_factory, config
+            ),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 1])
+            previous_observations = env.observations
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1.*step result that could not be isolated"
+            ):
+                env.step([Action("noop"), Action("noop")])
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+            self.assertEqual(env.observations, previous_observations)
+        finally:
+            env.close()
+
+    def test_non_copyable_step_info_closes_workers_without_updating_cache(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(
+            name="parallel_non_copyable_info", description="Test"
+        )
+        env = ParallelEnvironment(
+            env_factory=partial(
+                _non_copyable_info_on_seeded_step_env_factory, config
+            ),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 1])
+            previous_observations = env.observations
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1.*step result that could not be isolated"
             ):
                 env.step([Action("noop"), Action("noop")])
 
