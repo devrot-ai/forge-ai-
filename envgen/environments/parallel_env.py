@@ -28,6 +28,7 @@ import random
 import sys
 import time
 from copy import deepcopy
+from numbers import Real
 from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
 from envgen.environments.base import Environment, EnvironmentConfig
@@ -338,11 +339,20 @@ class ParallelEnvironment:
         results = self._receive_worker_results("step", active_worker_indices)
         active_results = dict(zip(active_worker_indices, results))
         for worker_index, result in active_results.items():
-            if not isinstance(result, tuple) or len(result) != 4:
+            if (
+                not isinstance(result, tuple)
+                or len(result) != 4
+                or not isinstance(result[0], Observation)
+                or isinstance(result[1], bool)
+                or not isinstance(result[1], Real)
+                or not isinstance(result[2], bool)
+                or not isinstance(result[3], dict)
+            ):
                 self.close()
                 raise RuntimeError(
                     f"Parallel environment worker {worker_index} returned an invalid "
-                    "step result; expected a 4-item tuple"
+                    "step result; expected an Observation, numeric reward, boolean "
+                    "done flag, and info dictionary"
                 )
 
         obs_list = []

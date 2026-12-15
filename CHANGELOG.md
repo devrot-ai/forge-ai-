@@ -58,6 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environments isolate cached terminal info from caller mutations, including nested values.
 - Parallel environment observation results and accessors isolate cached state from caller mutations.
 - Parallel environments reject malformed worker step results and close the pool before cached state can become inconsistent.
+- Parallel environments reject step responses with invalid field types before updating cached state.
 
 ## [1.0.0a1] - 2026-12-03
 
