@@ -127,6 +127,18 @@ class _NonCopyableObservationOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
         return result
 
 
+class _NonCopyableObservationOnSeededResetPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def reset(self):
+        observation = super().reset()
+        if self._worker_seed == 1:
+            return Observation(state={"value": _NonCopyableObservationValue()})
+        return observation
+
+
 class _NonCopyableInfoOnSeededStepPuzzleEnvironment(PuzzleEnvironment):
     def seed(self, seed):
         super().seed(seed)
@@ -196,6 +208,10 @@ def _non_finite_reward_on_seeded_step_env_factory(config):
 
 def _non_copyable_observation_on_seeded_step_env_factory(config):
     return _NonCopyableObservationOnSeededStepPuzzleEnvironment(config)
+
+
+def _non_copyable_observation_on_seeded_reset_env_factory(config):
+    return _NonCopyableObservationOnSeededResetPuzzleEnvironment(config)
 
 
 def _non_copyable_info_on_seeded_step_env_factory(config):
@@ -755,6 +771,35 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
 
             with self.assertRaisesRegex(
                 RuntimeError, "worker 1.*invalid reset result"
+            ):
+                env.reset(seeds=[0, 1])
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+            self.assertEqual(env.observations, previous_observations)
+        finally:
+            env.close()
+
+    def test_non_copyable_reset_observation_closes_workers_without_updating_cache(
+        self,
+    ):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(
+            name="parallel_non_copyable_reset_observation", description="Test"
+        )
+        env = ParallelEnvironment(
+            env_factory=partial(
+                _non_copyable_observation_on_seeded_reset_env_factory, config
+            ),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 0])
+            previous_observations = env.observations
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1.*reset result that could not be isolated"
             ):
                 env.reset(seeds=[0, 1])
 

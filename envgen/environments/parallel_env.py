@@ -319,12 +319,25 @@ class ParallelEnvironment:
                     "reset result; expected an Observation"
                 )
 
-        self._obs_list = observations
+        cached_observations = []
+        returned_observations = []
+        for worker_index, observation in enumerate(observations):
+            try:
+                cached_observations.append(deepcopy(observation))
+                returned_observations.append(deepcopy(observation))
+            except Exception as exc:
+                self.close()
+                raise RuntimeError(
+                    f"Parallel environment worker {worker_index} returned a reset "
+                    "result that could not be isolated"
+                ) from exc
+
+        self._obs_list = cached_observations
 
         self._dones = [False] * self.num_workers
         self._last_infos = [{} for _ in range(self.num_workers)]
         self._has_reset = True
-        return deepcopy(self._obs_list)
+        return returned_observations
 
     def step(
         self, actions: List[Action]
