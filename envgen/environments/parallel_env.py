@@ -22,6 +22,7 @@ Usage:
 
 from __future__ import annotations
 
+import logging
 import math
 import multiprocessing as mp
 import random
@@ -33,6 +34,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
 from envgen.environments.base import Environment, EnvironmentConfig
 from envgen.utils.types import Action, Observation
+
+logger = logging.getLogger(__name__)
 
 
 def _is_finite_real(value: Real) -> bool:
@@ -502,30 +505,49 @@ class ParallelEnvironment:
                 continue
 
         shutdown_deadline = time.monotonic() + 5
-        for proc in self._processes:
+        for worker_index, proc in enumerate(self._processes):
             try:
                 proc.join(timeout=max(0, shutdown_deadline - time.monotonic()))
             except Exception:
+                logger.warning(
+                    "Failed to join parallel environment worker %s during graceful shutdown",
+                    worker_index,
+                    exc_info=True,
+                )
                 continue
 
         processes_to_join = []
-        for proc in self._processes:
+        for worker_index, proc in enumerate(self._processes):
             try:
                 is_alive = proc.is_alive()
             except Exception:
+                logger.warning(
+                    "Could not check whether parallel environment worker %s is alive",
+                    worker_index,
+                    exc_info=True,
+                )
                 is_alive = True
             if is_alive:
                 try:
                     proc.terminate()
                 except Exception:
-                    pass
-                processes_to_join.append(proc)
+                    logger.warning(
+                        "Failed to terminate parallel environment worker %s",
+                        worker_index,
+                        exc_info=True,
+                    )
+                processes_to_join.append((worker_index, proc))
 
         termination_deadline = time.monotonic() + 5
-        for proc in processes_to_join:
+        for worker_index, proc in processes_to_join:
             try:
                 proc.join(timeout=max(0, termination_deadline - time.monotonic()))
             except Exception:
+                logger.warning(
+                    "Failed to join parallel environment worker %s after termination",
+                    worker_index,
+                    exc_info=True,
+                )
                 continue
 
         for conn in self._parent_conns:

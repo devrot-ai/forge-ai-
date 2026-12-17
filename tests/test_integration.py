@@ -530,12 +530,61 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
         env._parent_conns = [FakeConnection(), FakeConnection()]
         env._processes = [FakeProcess(fail_first_join=True), FakeProcess()]
 
-        env.close()
+        with self.assertLogs(
+            "envgen.environments.parallel_env", level="WARNING"
+        ) as logs:
+            env.close()
 
         self.assertTrue(env._processes[0].joined)
         self.assertTrue(env._processes[1].joined)
         self.assertTrue(all(not process.is_alive() for process in env._processes))
         self.assertTrue(all(conn.closed for conn in env._parent_conns))
+        self.assertIn("worker 0 during graceful shutdown", logs.output[0])
+
+    def test_close_continues_after_worker_terminate_error(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        class FakeConnection:
+            def send(self, message):
+                pass
+
+            def close(self):
+                pass
+
+        class FakeProcess:
+            def __init__(self, fail_terminate=False):
+                self.fail_terminate = fail_terminate
+                self.joined = False
+                self.alive = True
+
+            def join(self, timeout=None):
+                self.joined = True
+
+            def is_alive(self):
+                return self.alive
+
+            def terminate(self):
+                if self.fail_terminate:
+                    raise OSError("worker process handle failed")
+                self.alive = False
+
+        env = ParallelEnvironment.__new__(ParallelEnvironment)
+        env._closed = False
+        env._parent_conns = [FakeConnection(), FakeConnection()]
+        env._processes = [FakeProcess(fail_terminate=True), FakeProcess()]
+
+        with self.assertLogs(
+            "envgen.environments.parallel_env", level="WARNING"
+        ) as logs:
+            env.close()
+
+        self.assertTrue(env._processes[0].joined)
+        self.assertTrue(env._processes[0].is_alive())
+        self.assertTrue(env._processes[1].joined)
+        self.assertFalse(env._processes[1].is_alive())
+        self.assertIn(
+            "Failed to terminate parallel environment worker 0", logs.output[0]
+        )
 
     def test_close_uses_shared_worker_shutdown_timeout(self):
         from unittest.mock import patch
