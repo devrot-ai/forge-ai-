@@ -165,6 +165,28 @@ class _MalformedOnSeededResetPuzzleEnvironment(PuzzleEnvironment):
         return observation
 
 
+class _MalformedAvailableActionsOnSeededPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def get_available_actions(self):
+        if self._worker_seed == 1:
+            return ["not-an-action"]
+        return super().get_available_actions()
+
+
+class _MalformedRenderOnSeededPuzzleEnvironment(PuzzleEnvironment):
+    def seed(self, seed):
+        super().seed(seed)
+        self._worker_seed = seed
+
+    def render(self):
+        if self._worker_seed == 1:
+            return {"not": "text"}
+        return super().render()
+
+
 class _DelayedStepPuzzleEnvironment(PuzzleEnvironment):
     def step(self, action):
         time.sleep(0.25)
@@ -220,6 +242,14 @@ def _non_copyable_info_on_seeded_step_env_factory(config):
 
 def _malformed_on_seeded_reset_env_factory(config):
     return _MalformedOnSeededResetPuzzleEnvironment(config)
+
+
+def _malformed_available_actions_on_seeded_env_factory(config):
+    return _MalformedAvailableActionsOnSeededPuzzleEnvironment(config)
+
+
+def _malformed_render_on_seeded_env_factory(config):
+    return _MalformedRenderOnSeededPuzzleEnvironment(config)
 
 
 def _delayed_step_env_factory(config):
@@ -664,6 +694,50 @@ class TestParallelEnvironmentIntegration(unittest.TestCase):
 
             with self.assertRaisesRegex(RuntimeError, "seeded environment step failed"):
                 env.step([Action("noop"), Action("noop")])
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+        finally:
+            env.close()
+
+    def test_invalid_available_actions_close_workers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_invalid_actions", description="Test")
+        env = ParallelEnvironment(
+            env_factory=partial(
+                _malformed_available_actions_on_seeded_env_factory, config
+            ),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 1])
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1.*invalid get_available_actions result"
+            ):
+                env.get_available_actions()
+
+            self.assertTrue(env._closed)
+            self.assertTrue(all(not process.is_alive() for process in env._processes))
+        finally:
+            env.close()
+
+    def test_invalid_render_result_closes_workers(self):
+        from envgen.environments.parallel_env import ParallelEnvironment
+
+        config = EnvironmentConfig(name="parallel_invalid_render", description="Test")
+        env = ParallelEnvironment(
+            env_factory=partial(_malformed_render_on_seeded_env_factory, config),
+            num_workers=2,
+        )
+        try:
+            env.reset(seeds=[0, 1])
+
+            with self.assertRaisesRegex(
+                RuntimeError, "worker 1.*invalid render result"
+            ):
+                env.render()
 
             self.assertTrue(env._closed)
             self.assertTrue(all(not process.is_alive() for process in env._processes))

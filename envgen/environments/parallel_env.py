@@ -443,7 +443,18 @@ class ParallelEnvironment:
                 worker_index, "get_actions", None, operation="get_available_actions"
             )
 
-        return self._receive_worker_results("get_available_actions")
+        results = self._receive_worker_results("get_available_actions")
+        for worker_index, actions in enumerate(results):
+            if not isinstance(actions, list) or any(
+                not isinstance(action, Action) for action in actions
+            ):
+                self.close()
+                raise RuntimeError(
+                    f"Parallel environment worker {worker_index} returned an invalid "
+                    "get_available_actions result; expected a list of Actions"
+                )
+
+        return results
 
     def render(self) -> List[str]:
         """Render all parallel environments.
@@ -457,7 +468,16 @@ class ParallelEnvironment:
         for worker_index in range(self.num_workers):
             self._send_command(worker_index, "render", None)
 
-        return self._receive_worker_results("render")
+        results = self._receive_worker_results("render")
+        for worker_index, result in enumerate(results):
+            if not isinstance(result, str):
+                self.close()
+                raise RuntimeError(
+                    f"Parallel environment worker {worker_index} returned an invalid "
+                    "render result; expected a string"
+                )
+
+        return results
 
     @property
     def dones(self) -> List[bool]:

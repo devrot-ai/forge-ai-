@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parallel environments reject malformed worker reset observations before updating cached state.
 - Parallel environments isolate all active step results before updating cached state, and close the pool if an observation or info value cannot be copied.
 - Parallel environments isolate reset observations before updating cached state and close the pool if an observation cannot be copied.
+- Parallel environments reject malformed available-action and render results and close the worker pool.
 
 ## [1.0.0a1] - 2026-12-03
 
