@@ -202,7 +202,9 @@ class GymnasiumEnvironment(_GymBase):
 
     def close(self) -> None:
         """Close the environment."""
-        pass
+        close = getattr(self._env, "close", None)
+        if callable(close):
+            close()
 
     def seed(self, seed: Optional[int] = None) -> list:
         """Set the random seed.

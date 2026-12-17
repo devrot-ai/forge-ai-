@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PPO AMP-enabled training now works on CPU-only systems with CUDA autocast disabled.
 - PPO GAE now bootstraps truncated episodes from their next observations and resets advantage propagation at episode boundaries.
 - Time-limit endings are now distinguished from natural termination across environments, PPO training, and the Gymnasium adapter.
+- Gymnasium wrappers delegate `close()` to the wrapped environment when available.
 - Parallel environments reject non-positive, fractional, and boolean worker counts before starting processes.
 - Parallel environment resets require exactly one seed per worker when seeds are supplied explicitly.
 - Parallel environment workers report initialization and command failures to the parent instead of leaving callers blocked.

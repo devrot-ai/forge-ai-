@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock
 
 from envgen.environments.base import EnvironmentConfig
 from envgen.environments.cartpole_env import CartPoleEnvironment
@@ -83,6 +84,21 @@ class TestCartPoleEnvironment(unittest.TestCase):
 
         self.assertFalse(terminated)
         self.assertTrue(truncated)
+
+    @unittest.skipIf(gym is None, "gymnasium is not installed")
+    def test_gymnasium_wrapper_closes_underlying_environment(self):
+        env = CartPoleEnvironment(
+            EnvironmentConfig(
+                name="closable_cartpole",
+                description="Test Gymnasium close delegation",
+            )
+        )
+        env.close = Mock()
+        wrapped_env = GymnasiumEnvironment(env)
+
+        wrapped_env.close()
+
+        env.close.assert_called_once_with()
 
     def test_step_after_termination_does_not_change_state_or_award_reward(self):
         env = CartPoleEnvironment(
