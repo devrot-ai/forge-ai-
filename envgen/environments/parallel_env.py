@@ -503,17 +503,30 @@ class ParallelEnvironment:
 
         shutdown_deadline = time.monotonic() + 5
         for proc in self._processes:
-            proc.join(timeout=max(0, shutdown_deadline - time.monotonic()))
+            try:
+                proc.join(timeout=max(0, shutdown_deadline - time.monotonic()))
+            except Exception:
+                continue
 
         processes_to_join = []
         for proc in self._processes:
-            if proc.is_alive():
-                proc.terminate()
+            try:
+                is_alive = proc.is_alive()
+            except Exception:
+                is_alive = True
+            if is_alive:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
                 processes_to_join.append(proc)
 
         termination_deadline = time.monotonic() + 5
         for proc in processes_to_join:
-            proc.join(timeout=max(0, termination_deadline - time.monotonic()))
+            try:
+                proc.join(timeout=max(0, termination_deadline - time.monotonic()))
+            except Exception:
+                continue
 
         for conn in self._parent_conns:
             try:
