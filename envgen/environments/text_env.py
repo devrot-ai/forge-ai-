@@ -52,6 +52,12 @@ class TextTaskEnvironment(Environment):
         params = config.parameters
         self.task_type: str = params.get("task_type", "mixed")
         self.num_choices: int = params.get("num_choices", 4)
+        if (
+            isinstance(self.num_choices, bool)
+            or not isinstance(self.num_choices, int)
+            or not 2 <= self.num_choices <= 5
+        ):
+            raise ValueError("num_choices must be an integer between 2 and 5")
         self.allow_hints: bool = params.get("allow_hints", True)
         self.hint_penalty: float = params.get("hint_penalty", 0.5)
         self.complexity: Optional[float] = params.get("complexity")

@@ -43,6 +43,33 @@ class TestTextTaskEnvironment(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     TextTaskEnvironment(config)
 
+    def test_num_choices_must_be_between_two_and_five(self):
+        for num_choices in (0, 1, 6, -1, 1.5, True, "4"):
+            with self.subTest(num_choices=num_choices):
+                config = EnvironmentConfig(
+                    name="invalid_text_choices",
+                    description="Reject unsupported text puzzle choice counts",
+                    parameters={"num_choices": num_choices},
+                )
+
+                with self.assertRaisesRegex(
+                    ValueError, "num_choices must be an integer between 2 and 5"
+                ):
+                    TextTaskEnvironment(config)
+
+        for num_choices in (2, 5):
+            with self.subTest(num_choices=num_choices):
+                env = TextTaskEnvironment(
+                    EnvironmentConfig(
+                        name="valid_text_choices",
+                        description="Accept supported text puzzle choice counts",
+                        parameters={"num_choices": num_choices},
+                        seed=42,
+                    )
+                )
+                env.reset()
+                self.assertEqual(len(env.current_choices), num_choices)
+
     def test_ignores_actions_after_step_limit(self):
         env = TextTaskEnvironment(
             EnvironmentConfig(

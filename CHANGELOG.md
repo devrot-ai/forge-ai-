@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resource collection totals now reflect the actual amount added when storage is nearly full.
 - Resource environments reject invalid counts, capacities, collection rates, and probability values.
 - Text puzzle generation honors an explicit complexity setting and rejects values outside the supported range.
+- Text task environments reject answer-choice counts outside the documented range of 2–5.
 - Puzzle environments reject invalid or over-capacity grid configurations and place all requested items and obstacles.
 - Puzzle movement rewards now correctly distinguish goal progress from exploration of unvisited cells.
 - Puzzle generation keeps every item and the goal reachable despite randomized obstacles.
