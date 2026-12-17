@@ -234,7 +234,7 @@ class MazeEnvironment(Environment):
         info["skills_demonstrated"] = list(skills)
 
         obs = self.get_observation()
-        return obs, reward, self._done, info
+        return obs, self._scale_reward(reward), self._done, info
 
     def _handle_move(self, direction: str) -> tuple[float, List[str]]:
         """Handle a move action."""

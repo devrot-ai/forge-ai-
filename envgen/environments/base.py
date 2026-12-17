@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import abc
+import math
 import random
 from dataclasses import dataclass, field
+from numbers import Real
 from typing import Any, Dict, List, Optional
 
 from envgen.utils.types import Action, DifficultyLevel, Observation
@@ -82,6 +84,16 @@ class Environment(abc.ABC):
             or config.max_steps <= 0
         ):
             raise ValueError("max_steps must be a positive integer")
+        try:
+            valid_reward_scale = (
+                not isinstance(config.reward_scale, bool)
+                and isinstance(config.reward_scale, Real)
+                and math.isfinite(config.reward_scale)
+            )
+        except (OverflowError, TypeError, ValueError):
+            valid_reward_scale = False
+        if not valid_reward_scale:
+            raise ValueError("reward_scale must be a finite real number")
 
         self.config = config
         self.current_step: int = 0
@@ -144,6 +156,10 @@ class Environment(abc.ABC):
     def is_terminal(self) -> bool:
         """Check if the current state is terminal."""
         return self._done or self.current_step >= self.max_steps
+
+    def _scale_reward(self, reward: float) -> float:
+        """Apply the configured reward multiplier."""
+        return reward * self.config.reward_scale
 
     def get_state(self) -> Dict[str, Any]:
         """Return the current internal state (for debugging/logging)."""

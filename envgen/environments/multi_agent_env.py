@@ -273,7 +273,7 @@ class MultiAgentEnvironment(Environment):
 
         self.current_step += 1
 
-        return self.get_observation(), reward, self._done, info
+        return self.get_observation(), self._scale_reward(reward), self._done, info
 
     def step_agents(
         self, actions: List[Action]
@@ -443,7 +443,7 @@ class MultiAgentEnvironment(Environment):
 
         return (
             [self.get_agent_observation(index) for index in range(2)],
-            rewards,
+            [self._scale_reward(reward) for reward in rewards],
             self._done,
             infos,
         )

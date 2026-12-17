@@ -157,7 +157,7 @@ class PuzzleEnvironment(Environment):
             self._done = True
 
         obs = self.get_observation()
-        return obs, reward * self.config.reward_scale, self._done, info
+        return obs, self._scale_reward(reward), self._done, info
 
     def get_observation(self) -> Observation:
         """Return the current observation."""

@@ -235,7 +235,7 @@ class ResourceEnvironment(Environment):
         info["skills_demonstrated"] = list(skills)
 
         obs = self.get_observation()
-        return obs, reward, self._done, info
+        return obs, self._scale_reward(reward), self._done, info
 
     def _handle_collect(self) -> tuple[float, List[str]]:
         """Collect resources (stochastic based on scarcity)."""

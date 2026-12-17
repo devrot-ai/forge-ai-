@@ -137,7 +137,12 @@ class TextTaskEnvironment(Environment):
                 info["truncated"] = True
             self._done = True
 
-        return self.get_observation(), reward, self._done, info
+        return (
+            self.get_observation(),
+            self._scale_reward(reward),
+            self._done,
+            info,
+        )
 
     def get_observation(self) -> Observation:
         """Return the current observation."""
